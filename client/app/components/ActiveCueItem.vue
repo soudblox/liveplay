@@ -75,23 +75,40 @@
           <span>-{{ formatTime(groupRemaining.remaining) }}{{ groupRemaining.indefinite ? '+' : '' }}</span>
         </div>
 
-        <div class="progress-bar" @click="handleSeek">
-          <div class="progress-fill" :style="progressStyle"></div>
-          <!-- Start Next marker tick on the progress bar -->
-          <div
-            v-if="seguePercent !== null"
-            class="segue-tick"
-            :style="{ left: `${seguePercent}%` }"
-          ></div>
-          <div
-            class="progress-handle"
-            :style="{
-              left: `${progress}%`,
-              borderColor: cue.color || 'var(--color-accent)'
-            }"
-          ></div>
+        <div
+          class="seek-hit"
+          @pointerdown="onSeekDown"
+          @pointermove="onSeekMove"
+          @pointerup="onSeekUp"
+          @pointercancel="onSeekUp"
+        >
+          <div class="progress-bar">
+            <div class="progress-fill" :style="scrubPct !== null ? { width: scrubPct + '%' } : progressStyle"></div>
+            <!-- Start Next marker tick on the progress bar -->
+            <div
+              v-if="seguePercent !== null"
+              class="segue-tick"
+              :style="{ left: `${seguePercent}%` }"
+            ></div>
+            <div
+              class="progress-handle"
+              :style="{
+                left: `${scrubPct ?? progress}%`,
+                borderColor: cue.color || 'var(--color-accent)'
+              }"
+            ></div>
+          </div>
         </div>
       </div>
+
+      <LiveMeterBar
+        v-if="isCompact"
+        class="lp-cue-meter"
+        source="cue"
+        :cue-id="serverCueId"
+        :min-db="-60"
+        :max-db="0"
+      />
     </div>
     
     <!-- VU Meter — drawn from the server's live meter stream so it tracks
@@ -118,6 +135,8 @@
 
 <script setup lang="ts">
 import type { AudioItem } from '~/types/project';
+import LiveMeterBar from './LiveMeterBar.vue';
+import { useCompactLayout } from '~/composables/useCompactLayout';
 
 // Projection of the server's view of an active cue. Owned by useAudioEngine
 // which rebuilds it from cue_state / playback_snapshot / meters broadcasts.
@@ -142,6 +161,7 @@ const { stopCue, pauseCue, resumeCue, seekCue, queueLoopContinuation, jumpCue,
         findParentGroup, activeGroups } = useAudioEngine();
 const { t } = useLocalization();
 const { findItemByUuid } = useProject();
+const { isCompact, isCoarse } = useCompactLayout();
 
 // The underlying project item — endBehavior lives here, not on the
 // server-projected ActiveCueState.
@@ -266,14 +286,48 @@ const handleJumpCue = () => {
   jumpCue(audioItem.value);
 };
 
-const handleSeek = (e: MouseEvent) => {
-  const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
-  const x = e.clientX - rect.left;
-  const percent = x / rect.width;
-  // Trimmed → absolute file time.
+const scrubPct = ref<number | null>(null);
+let scrubPointerId: number | null = null;
+let scrubStartX = 0;
+let scrubMoved = false;
+
+const commitSeek = (clientX: number, el: HTMLElement) => {
+  const rect = el.getBoundingClientRect();
+  const percent = (clientX - rect.left) / rect.width;
   const absoluteSeekTime = percent * props.cue.duration + (props.cue.inPoint || 0);
   seekCue(props.cue.uuid, absoluteSeekTime);
 };
+
+function onSeekDown(e: PointerEvent) {
+  if (e.pointerType === 'mouse' && e.button !== 0) return;
+  const el = e.currentTarget as HTMLElement;
+  if (!isCoarse.value) { commitSeek(e.clientX, el); return; }
+  try { el.setPointerCapture(e.pointerId); } catch {}
+  scrubPointerId = e.pointerId;
+  scrubStartX = e.clientX;
+  scrubMoved = false;
+}
+
+function onSeekMove(e: PointerEvent) {
+  if (scrubPointerId !== e.pointerId) return;
+  if (scrubPct.value === null && !scrubMoved) {
+    if (Math.abs(e.clientX - scrubStartX) < 6) return;
+    scrubMoved = true;
+  }
+  const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+  scrubPct.value = Math.max(0, Math.min(100, ((e.clientX - rect.left) / rect.width) * 100));
+}
+
+function onSeekUp(e: PointerEvent) {
+  if (scrubPointerId !== e.pointerId) return;
+  scrubPointerId = null;
+  if (scrubPct.value !== null) {
+    const t = (scrubPct.value / 100) * props.cue.duration + (props.cue.inPoint || 0);
+    seekCue(props.cue.uuid, t);
+  }
+  scrubPct.value = null;
+  scrubMoved = false;
+}
 
 const formatTime = (seconds: number): string => {
   const mins = Math.floor(seconds / 60);
@@ -524,6 +578,77 @@ const formatTime = (seconds: number): string => {
 
   .cue-actions {
     align-self: flex-end;
+  }
+}
+
+.seek-hit {
+  padding-block: 0;
+}
+
+@media (max-width: 767px), (max-width: 1024px) and (any-pointer: coarse), (max-height: 559px) and (any-pointer: coarse) {
+  .active-cue-item {
+    min-width: 0;
+    max-width: 100%;
+    width: 100%;
+    flex: 0 0 auto;
+    padding: var(--spacing-xs) var(--spacing-sm);
+    gap: var(--spacing-sm);
+  }
+
+  .cue-name {
+    mask-image: none;
+    -webkit-mask-image: none;
+    font-size: 16px;
+    font-weight: 600;
+    line-height: 1.25;
+  }
+
+  .cue-header {
+    gap: var(--spacing-sm);
+    margin-bottom: var(--spacing-xs);
+  }
+
+  .cue-actions {
+    flex-shrink: 0;
+    gap: var(--lp-sep);
+  }
+
+  .action-btn {
+    width: var(--lp-tap);
+    height: var(--lp-tap);
+    flex-shrink: 0;
+    font-size: 26px;
+  }
+
+  .stop-btn {
+    width: var(--lp-tap-lg);
+    height: var(--lp-tap-lg);
+    margin-inline-start: auto;
+    font-size: 34px;
+  }
+
+  .seek-hit {
+    padding-block: 15px;
+    touch-action: pan-y;
+  }
+
+  .progress-bar {
+    height: 14px;
+  }
+
+  .progress-handle {
+    opacity: 1;
+    width: 28px;
+    height: 28px;
+  }
+
+  .cue-meter {
+    display: none;
+  }
+
+  .lp-cue-meter {
+    height: 6px;
+    margin-top: 4px;
   }
 }
 </style>

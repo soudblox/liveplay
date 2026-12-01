@@ -334,4 +334,44 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown, true));
     justify-content: center;
   }
 }
+
+@media (max-width: 767px), (max-width: 1024px) and (any-pointer: coarse), (max-height: 559px) and (any-pointer: coarse) {
+  .settings-page-header {
+    padding:
+      calc(var(--spacing-sm) + env(safe-area-inset-top))
+      var(--spacing-md)
+      var(--spacing-sm)
+      var(--spacing-md);
+  }
+  .settings-page-header .close-x {
+    width: var(--lp-tap);
+    height: var(--lp-tap);
+  }
+  .settings-page-body {
+    flex-direction: column;
+  }
+  .settings-nav {
+    flex: 0 0 auto;
+    flex-direction: row;
+    overflow-x: auto;
+    overflow-y: hidden;
+    border-right: none;
+    border-bottom: 1px solid var(--color-border);
+    padding: var(--spacing-xs) var(--spacing-sm);
+    gap: var(--spacing-xs);
+    -webkit-overflow-scrolling: touch;
+  }
+  .settings-nav-item {
+    flex: 0 0 auto;
+    min-width: var(--lp-tap);
+    min-height: var(--lp-tap);
+    padding: var(--spacing-xs) var(--spacing-sm);
+  }
+  .settings-panes {
+    padding: var(--spacing-md);
+    padding-bottom: calc(var(--spacing-lg) + env(safe-area-inset-bottom));
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+}
 </style>

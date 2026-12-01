@@ -79,8 +79,8 @@
          pane and pull it straight back out without letting go.
 
          Keyed by pane, so opening or collapsing one never remounts the others. -->
-    <div ref="workspaceEl" class="workspace-content">
-      <template v-for="item in rowItems" :key="item.key">
+    <div ref="workspaceEl" class="workspace-content" :class="'lp-deck--' + deckPane">
+      <template v-for="item in visibleRowItems" :key="item.key">
         <div
           v-if="item.kind === 'edge'"
           class="resize-handle"
@@ -107,12 +107,12 @@
         <div
           v-else-if="item.kind === 'pane'"
           class="pane"
-          :class="[`pane--${item.pane}`, { 'pane--fill': item.pane === flexPane }]"
-          :style="item.pane === flexPane ? undefined : { width: `${paneWidth(item.pane)}px` }"
+          :class="[`pane--${item.pane}`, { 'pane--fill': isCompact || item.pane === flexPane }]"
+          :style="(isCompact || item.pane === flexPane) ? undefined : { width: `${paneWidth(item.pane)}px` }"
         >
           <PlaylistView v-if="item.pane === 'playlist'" />
           <CartPlayer v-else-if="item.pane === 'cart'" />
-          <MixerPanel v-else :mode="mixerMode" @mode="onMixerMode" />
+          <MixerPanel v-else :mode="isCompact ? 'full' : mixerMode" @mode="onMixerMode" />
         </div>
         <!-- Every pane collapsed: the bars stay at their edges and this takes
              the space between them. -->
@@ -122,6 +122,40 @@
           <p class="workspace-empty__hint">{{ t('workspace.emptyHint') }}</p>
         </div>
       </template>
+    </div>
+
+    <!-- Phone bottom bar: deck switcher + permanent transport controls. -->
+    <div ref="bottomBarRef" class="lp-bottom-bar">
+      <nav class="lp-deck-tabs" :aria-label="t('playlist.title')">
+        <button
+          type="button"
+          class="lp-deck-tab"
+          :class="{ 'lp-deck-tab--active': deckPane === 'playlist' }"
+          @click="deckPane = 'playlist'"
+        >
+          <span class="lp-deck-tab__label">{{ t('playlist.title') }}</span>
+          <span class="lp-deck-tab__count">{{ cueCount }}</span>
+        </button>
+        <button
+          type="button"
+          class="lp-deck-tab"
+          :class="{ 'lp-deck-tab--active': deckPane === 'cart' }"
+          @click="deckPane = 'cart'"
+        >
+          <span class="lp-deck-tab__label">{{ t('cart.title') }}</span>
+          <span class="lp-deck-tab__count">{{ cartCount }}</span>
+        </button>
+        <button
+          type="button"
+          class="lp-deck-tab"
+          :class="{ 'lp-deck-tab--active': deckPane === 'mixer' }"
+          @click="deckPane = 'mixer'"
+        >
+          <span class="lp-deck-tab__label">{{ t('mixer.title') }}</span>
+          <span class="lp-deck-tab__count">{{ busCount }}</span>
+        </button>
+      </nav>
+      <TransportButtons class="lp-transport-bar" />
     </div>
 
     <!-- Properties panel is an edit affordance — never surfaced in Show Mode.
@@ -179,6 +213,8 @@ import { isTabTarget, itemsOnTab, tabIdOfTarget, tabsOf } from '~/utils/tabs';
 import { shouldIgnoreHotkey } from '~/utils/hotkeyGuard';
 import LocationChoiceModal from './LocationChoiceModal.vue';
 import ServerFilePickerModal from './ServerFilePickerModal.vue';
+import TransportButtons from './TransportButtons.vue';
+import { useCompactLayout } from '~/composables/useCompactLayout';
 import {
   CART_DEFAULT_PX, MIXER_DEFAULT_PX, PROPERTIES_DEFAULT_PX, PANE_ORDER,
   type PaneId, type PaneSet,
@@ -227,6 +263,16 @@ const {
 // 'full' whenever the mixer is the pane that stretches — the one state in
 // which its channel view has the room it needs.
 const { mixerMode } = useMixerView();
+const { isCompact } = useCompactLayout();
+const { activeCartPage } = useShowTabs();
+
+const deckPane = useState<'playlist' | 'cart' | 'mixer'>('lp.deckPane', () => 'playlist');
+const cueCount = computed(() => currentProject.value?.items.length ?? 0);
+const cartCount = computed(() =>
+  Array.from({ length: activeCartPage.value.size }, (_, i) => i)
+    .filter(i => !!getCartItem(activeCartPage.value.slotBase + i)).length);
+const busCount = computed(() => server.buses.length);
+const bottomBarRef = ref<HTMLElement | null>(null);
 
 const workspaceEl = ref<HTMLElement | null>(null);
 
@@ -281,6 +327,13 @@ const rowItems = computed<RowItem[]>(() => {
     if (!anyOpen && p === 'playlist') items.push({ kind: 'empty', key: 'empty' });
   }
   return items;
+});
+
+const visibleRowItems = computed<RowItem[]>(() => {
+  if (!isCompact.value) return rowItems.value;
+  return PANE_ORDER
+    .filter(p => !isDetached(p))
+    .map(p => ({ kind: 'pane' as const, pane: p, key: `pane-${p}` }));
 });
 
 /**
@@ -983,20 +1036,24 @@ watch(dockedPanes, () => {
   if (import.meta.client) nextTick(reclampPanes);
 });
 
+let bottomBarObserver: ResizeObserver | null = null;
+
 onMounted(() => {
   if (import.meta.client) {
     window.addEventListener('keydown', handleKeydown);
     window.addEventListener('resize', reclampPanes);
-    // The restored widths are the raw numbers last dragged to, on whatever
-    // screen that was. Clamp them against THIS window before anyone sees them:
-    // a layout saved on a 4K display would otherwise over-request on a laptop
-    // and the playlist would be what gave. nextTick so the row has been laid
-    // out and getBoundingClientRect has a width to measure.
     nextTick(reclampPanes);
-    // A pending debounce dies with the page, taking the last drag with it.
     window.addEventListener('pagehide', flushLayout);
     mountHotkeys();
     mountMidi();
+
+    if (bottomBarRef.value && typeof ResizeObserver !== 'undefined') {
+      bottomBarObserver = new ResizeObserver(() => {
+        const h = bottomBarRef.value?.getBoundingClientRect().height ?? 0;
+        document.documentElement.style.setProperty('--lp-bottom-h', `${h}px`);
+      });
+      bottomBarObserver.observe(bottomBarRef.value);
+    }
   }
 });
 
@@ -1005,8 +1062,9 @@ onUnmounted(() => {
     window.removeEventListener('keydown', handleKeydown);
     window.removeEventListener('resize', reclampPanes);
     window.removeEventListener('pagehide', flushLayout);
-    // Same reason as pagehide, for the case where this component goes away
-    // while the page stays — a detached window taking the panel over, say.
+    bottomBarObserver?.disconnect();
+    bottomBarObserver = null;
+    document.documentElement.style.setProperty('--lp-bottom-h', '0px');
     flushLayout();
     unmountHotkeys();
     unmountMidi();
@@ -1021,6 +1079,13 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  background-color: var(--color-background);
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
+}
+
+.lp-bottom-bar {
+  display: none;
 }
 
 .workspace-content {
@@ -1329,6 +1394,129 @@ onUnmounted(() => {
   &:focus-visible {
     outline: 2px solid var(--color-accent);
     outline-offset: -2px;
+  }
+}
+
+// ---- Phone: one surface at a time, transport always in reach -------------
+@media (max-width: 767px), (max-width: 1024px) and (any-pointer: coarse), (max-height: 559px) and (any-pointer: coarse) {
+  .workspace-content {
+    flex-direction: column;
+  }
+  .pane {
+    width: 100% !important;
+    min-width: 0;
+    flex: 1 1 0;
+    min-height: 0;
+  }
+  .lp-deck--playlist .pane--cart,
+  .lp-deck--playlist .pane--mixer,
+  .lp-deck--cart .pane--playlist,
+  .lp-deck--cart .pane--mixer,
+  .lp-deck--mixer .pane--playlist,
+  .lp-deck--mixer .pane--cart {
+    display: none;
+  }
+  .resize-handle,
+  .resize-handle-h {
+    display: none;
+  }
+
+  .lp-bottom-bar {
+    display: flex;
+    flex-direction: column;
+    flex: 0 0 auto;
+    position: relative;
+    z-index: 1600;
+    background: var(--color-surface);
+    border-top: 1px solid var(--color-border);
+    padding: var(--spacing-xs) var(--spacing-md)
+      calc(var(--spacing-xs) + env(safe-area-inset-bottom));
+  }
+
+  .lp-deck-tabs {
+    display: flex;
+    gap: var(--spacing-xs);
+    margin-bottom: 20px;
+  }
+
+  .lp-deck-tab {
+    flex: 1 1 0;
+    min-height: var(--lp-tap-sm);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--border-radius-sm);
+    background: var(--color-background);
+    color: var(--color-text-secondary);
+  }
+
+  .lp-deck-tab--active {
+    color: var(--color-accent);
+    border-color: var(--color-accent);
+  }
+
+  .lp-deck-tab__label {
+    font-size: 12px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .lp-deck-tab__count {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    opacity: 0.8;
+  }
+
+  .lp-transport-bar :deep(.transport-buttons) {
+    gap: var(--lp-sep);
+  }
+  .lp-transport-bar :deep(.control-btn) {
+    flex: 1 1 0;
+    min-height: var(--lp-tap-lg);
+    justify-content: center;
+    padding: 0 var(--spacing-sm);
+  }
+  .lp-transport-bar :deep(.panic-btn) {
+    flex: 1.4 1 0;
+  }
+  .lp-transport-bar :deep(.control-btn__label) {
+    display: inline;
+    font-size: 13px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    white-space: normal;
+    line-height: 1.05;
+  }
+}
+
+// ---- Phone in landscape: spend the width --------------------------------
+@media (max-height: 559px) and (any-pointer: coarse) and (min-width: 600px) {
+  .workspace-content {
+    flex-direction: row;
+  }
+  .lp-deck--playlist .pane--playlist { display: flex; flex: 2 1 0; }
+  .lp-deck--playlist .pane--cart     { display: flex; flex: 1 1 0; }
+  .lp-deck--cart .pane--playlist     { display: flex; flex: 1 1 0; }
+  .lp-deck--cart .pane--cart         { display: flex; flex: 2 1 0; }
+  .lp-deck--mixer .pane--mixer       { display: flex; flex: 1 1 0; }
+  .lp-bottom-bar {
+    flex-direction: row;
+    align-items: stretch;
+    gap: var(--lp-sep);
+  }
+  .lp-deck-tabs {
+    flex: 1 1 auto;
+    margin-bottom: 0;
+  }
+  .lp-transport-bar {
+    flex: 0 0 auto;
   }
 }
 </style>

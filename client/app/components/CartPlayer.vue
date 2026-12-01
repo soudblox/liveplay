@@ -5,25 +5,30 @@
         <h2>{{ t('cart.title') }}</h2>
         <TabStrip v-if="cartPages.length <= 1" kind="cart" />
       </div>
-      <!-- Window controls only: the cart's pads are its content. The same
-           component every pane uses, so the moves are the same everywhere.
-           Not in a cart page's own window: that is not the cart pane, and
-           "Dock to main window" would close the detached cart window instead
-           (as PlaylistView leaves them out of a playlist tab's window). -->
-      <PaneControls v-if="!isTabWindow" pane="cart" :in-window="isDetachedWindow" :divided="false" />
+      <div class="cart-header-actions">
+        <Btn
+          icon="grid_view"
+          :text="t('cart.showEmptySlots')"
+          :aria-label="t('cart.showEmptySlots')"
+          class="cart-empty-toggle"
+          :class="{ 'cart-empty-toggle--on': showEmptySlots }"
+          @click="showEmptySlots = !showEmptySlots"
+        />
+        <PaneControls v-if="!isTabWindow && hasElectron" pane="cart" :in-window="isDetachedWindow" :divided="false" />
+      </div>
     </div>
 
     <TabStrip v-if="cartPages.length > 1" kind="cart" />
 
-    <div class="cart-grid" :style="{ gridTemplateColumns: `repeat(${columns}, 1fr)` }">
+    <div class="cart-grid lp-scroll-fade" :style="{ gridTemplateColumns: `repeat(${columns}, 1fr)` }">
       <CartSlot
-        v-for="position in activeCartPage.size"
-        :key="activeCartPage.slotBase + position - 1"
-        :slot="activeCartPage.slotBase + position - 1"
-        :position="position - 1"
+        v-for="position in visiblePositions"
+        :key="activeCartPage.slotBase + position"
+        :slot="activeCartPage.slotBase + position"
+        :position="position"
         :max-slot="activeCartPage.slotBase + activeCartPage.size - 1"
-        :item="getCartItem(activeCartPage.slotBase + position - 1)"
-        :keyLabel="keyLabelFor(activeCartPage.slotBase + position - 1, position - 1)"
+        :item="getCartItem(activeCartPage.slotBase + position)"
+        :keyLabel="keyLabelFor(activeCartPage.slotBase + position, position)"
       />
     </div>
   </div>
@@ -35,6 +40,8 @@ import { formatKeyLabel } from '~/composables/useCartHotkeys';
 import { shouldIgnoreHotkey } from '~/utils/hotkeyGuard';
 import PaneControls from './PaneControls.vue';
 import TabStrip from './TabStrip.vue';
+import Btn from './Btn.vue';
+import { useCompactLayout } from '~/composables/useCompactLayout';
 
 const props = defineProps<{
   isDetachedWindow?: boolean;
@@ -52,6 +59,15 @@ const { cartPages, activeCartPage } = useShowTabs();
 const { t } = useLocalization();
 const { uiMode } = useUiMode();
 const showMode = computed(() => uiMode.value === 'playback');
+const hasElectron = import.meta.client && !!(window as any).electronAPI;
+const { isCoarse } = useCompactLayout();
+const showEmptySlots = useState('lp.cart.showEmpty', () => false);
+const visiblePositions = computed(() => {
+  const all = Array.from({ length: activeCartPage.value.size }, (_, i) => i);
+  if (!isCoarse.value || showEmptySlots.value) return all;
+  const filled = all.filter(pos => !!getCartItem(activeCartPage.value.slotBase + pos));
+  return filled.length > 0 ? filled : all;
+});
 
 const cartPlayerRef = ref<HTMLElement | null>(null);
 const columns = ref(2);
@@ -179,5 +195,58 @@ onMounted(() => {
    3-line names have room to breathe on a touch screen. */
 .cart-player.show-mode .cart-grid {
   grid-auto-rows: minmax(150px, 1fr);
+}
+
+.cart-header-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-sm);
+}
+
+.cart-empty-toggle {
+  display: none;
+}
+
+.cart-empty-toggle--on {
+  border-color: var(--color-accent) !important;
+  color: var(--color-accent) !important;
+}
+
+@media (max-width: 767px), (max-width: 1024px) and (any-pointer: coarse), (max-height: 559px) and (any-pointer: coarse) {
+  .cart-header {
+    height: auto;
+    min-height: var(--lp-panel-header-h);
+    padding: 0 var(--spacing-sm);
+  }
+  .cart-title h2,
+  .cart-header-actions :deep(.pane-controls) {
+    display: none;
+  }
+  .cart-header-actions {
+    margin-inline-start: auto;
+  }
+  .cart-empty-toggle {
+    display: flex;
+  }
+  .cart-header-actions :deep(.btn) {
+    width: var(--lp-tap);
+    height: var(--lp-tap);
+    min-height: var(--lp-tap);
+    padding: 0;
+    justify-content: center;
+  }
+  .cart-header-actions :deep(.btn > span:not(.material-symbols-rounded)) {
+    display: none;
+  }
+  .cart-header-actions :deep(.btn .material-symbols-rounded) {
+    font-size: var(--lp-tap-icon);
+  }
+  .cart-grid {
+    grid-auto-rows: minmax(var(--lp-cart-row-h), 1fr);
+    gap: var(--spacing-sm);
+    padding: var(--spacing-sm);
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+  }
 }
 </style>

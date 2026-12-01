@@ -21,10 +21,16 @@
       </button>
     </div>
     
-    <div class="active-cues">
-      <div v-if="activeCues.size === 0 && !previewingItem" class="no-cues">
-        {{ t('playback.noActiveCues') }}
-      </div>
+    <div class="active-cues lp-scroll-fade">
+      <template v-if="activeCues.size === 0 && !previewingItem">
+        <div v-if="isCompact" class="lp-upnext">
+          <span class="lp-upnext__pill">{{ t('status.upNext') }}</span>
+          <span class="lp-upnext__name">{{ nextItem?.displayName ?? '—' }}</span>
+        </div>
+        <div v-else class="no-cues">
+          {{ t('playback.noActiveCues') }}
+        </div>
+      </template>
 
       <div v-else class="cue-list">
         <!-- Preview card: styled identically to ActiveCueItem, with a green
@@ -51,9 +57,15 @@
                 <span>{{ formatPreviewTime(previewCurrentTime) }}</span>
                 <span>-{{ formatPreviewTime(previewDuration - previewCurrentTime) }}</span>
               </div>
-              <div class="preview-progress-bar" @click="handlePreviewSeek">
-                <div class="preview-progress-fill" :style="{ width: previewProgressPct + '%' }"></div>
-                <div class="preview-progress-handle" :style="{ left: previewProgressPct + '%' }"></div>
+              <div
+                class="preview-progress-bar seek-hit"
+                @pointerdown="onPreviewSeekDown"
+                @pointermove="onPreviewSeekMove"
+                @pointerup="onPreviewSeekUp"
+                @pointercancel="onPreviewSeekUp"
+              >
+                <div class="preview-progress-fill" :style="{ width: (previewScrubPct ?? previewProgressPct) + '%' }"></div>
+                <div class="preview-progress-handle" :style="{ left: (previewScrubPct ?? previewProgressPct) + '%' }"></div>
               </div>
             </div>
           </div>
@@ -117,6 +129,7 @@ import { useLiveplayServer } from '~/composables/useLiveplayServer';
 import { useCueMeters } from '~/composables/useLiveMeters';
 import { FADER_MIN_DB, FADER_MAX_DB } from '~/utils/meterScale';
 import VolumeSlider from './VolumeSlider.vue';
+import { useCompactLayout } from '~/composables/useCompactLayout';
 
 const { activeCues, panicStop, nextItemOverrideUuid, autoNextItemUuid, setNextItem, playCue, triggerGroup } = useAudioEngine();
 const { findItemByUuid, previewItemUuid, previewCueId, stopPreview, advancePending } = useProject();
@@ -142,6 +155,8 @@ const { uiMode } = useUiMode();
 // Show Mode enlarges the GO / Stop-All buttons for touch; the active-cue cards
 // and meters are already the right size and stay as-is.
 const showMode = computed(() => uiMode.value === 'playback');
+const { isCompact, isCoarse } = useCompactLayout();
+const nextItem = computed(() => effectiveNextUuid.value ? findItemByUuid(effectiveNextUuid.value) : null);
 
 // ---- Preview seek / time --------------------------------------------------
 // Subscribe to the preview cue's per-item meter stream so we can display an
@@ -171,14 +186,52 @@ function formatPreviewTime(seconds: number): string {
   return `${m}:${(s % 60).toString().padStart(2, '0')}`;
 }
 
-function handlePreviewSeek(e: MouseEvent) {
+const previewScrubPct = ref<number | null>(null);
+let previewScrubPointerId: number | null = null;
+let previewScrubStartX = 0;
+let previewScrubMoved = false;
+
+function commitPreviewSeek(clientX: number, el: HTMLElement) {
   if (!previewCueId.value || !previewDuration.value) return;
-  const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
-  const pct = (e.clientX - rect.left) / rect.width;
+  const rect = el.getBoundingClientRect();
+  const pct = (clientX - rect.left) / rect.width;
   const seekTo = pct * previewDuration.value;
   const item = previewingItem.value as any;
   const inPoint = item?.inPoint ?? 0;
   server.seekCueId(previewCueId.value, Math.max(0, seekTo + inPoint));
+}
+
+function onPreviewSeekDown(e: PointerEvent) {
+  if (e.pointerType === 'mouse' && e.button !== 0) return;
+  const el = e.currentTarget as HTMLElement;
+  if (!isCoarse.value) { commitPreviewSeek(e.clientX, el); return; }
+  try { el.setPointerCapture(e.pointerId); } catch {}
+  previewScrubPointerId = e.pointerId;
+  previewScrubStartX = e.clientX;
+  previewScrubMoved = false;
+}
+
+function onPreviewSeekMove(e: PointerEvent) {
+  if (previewScrubPointerId !== e.pointerId) return;
+  if (previewScrubPct.value === null && !previewScrubMoved) {
+    if (Math.abs(e.clientX - previewScrubStartX) < 6) return;
+    previewScrubMoved = true;
+  }
+  const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+  previewScrubPct.value = Math.max(0, Math.min(100, ((e.clientX - rect.left) / rect.width) * 100));
+}
+
+function onPreviewSeekUp(e: PointerEvent) {
+  if (previewScrubPointerId !== e.pointerId) return;
+  previewScrubPointerId = null;
+  if (previewScrubPct.value !== null && previewCueId.value && previewDuration.value) {
+    const seekTo = (previewScrubPct.value / 100) * previewDuration.value;
+    const item = previewingItem.value as any;
+    const inPoint = item?.inPoint ?? 0;
+    server.seekCueId(previewCueId.value, Math.max(0, seekTo + inPoint));
+  }
+  previewScrubPct.value = null;
+  previewScrubMoved = false;
 }
 
 // The output rows come from the buses (D32). A bus with `masters` occupies a
@@ -649,6 +702,123 @@ const handlePlayNext = () => {
   .control-label,
   .next-in-badge {
     display: none;
+  }
+}
+
+.lp-upnext {
+  display: none;
+}
+
+.seek-hit {
+  padding-block: 0;
+}
+
+@media (max-width: 767px), (max-width: 1024px) and (any-pointer: coarse), (max-height: 559px) and (any-pointer: coarse) {
+  .playback-controls {
+    gap: var(--spacing-sm);
+    padding: var(--spacing-xs) var(--spacing-md);
+    align-items: stretch;
+    overflow: hidden;
+  }
+  .playback-controls .controls-left {
+    display: none;
+  }
+  .active-cues {
+    flex: 1 1 auto;
+    min-width: 0;
+    padding: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .cue-list {
+    flex-direction: column;
+    width: 100%;
+    min-width: 0;
+    gap: 6px;
+  }
+
+  .lp-upnext {
+    display: flex;
+    align-items: center;
+    gap: var(--spacing-sm);
+    height: 100%;
+    min-width: 0;
+  }
+  .lp-upnext__pill {
+    flex: 0 0 auto;
+    padding: 2px 6px;
+    border-radius: 2px;
+    font-size: 10px;
+    font-weight: 700;
+    text-transform: uppercase;
+    background: var(--color-warning);
+    color: black;
+  }
+  .lp-upnext__name {
+    flex: 1 1 auto;
+    min-width: 0;
+    font-size: 16px;
+    font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .output-meters {
+    display: none;
+  }
+
+  .preview-cue-card {
+    min-width: 0;
+    max-width: 100%;
+    width: 100%;
+    padding: var(--spacing-sm);
+    border-left: 3px solid var(--color-success);
+  }
+  .preview-status-pill {
+    display: none;
+  }
+  .preview-cue-meter {
+    display: none;
+  }
+  .preview-cue-name {
+    mask-image: none;
+    -webkit-mask-image: none;
+    text-overflow: ellipsis;
+    font-size: 16px;
+    font-weight: 600;
+  }
+  .preview-cue-actions {
+    gap: var(--lp-sep);
+  }
+  .preview-stop-btn {
+    width: var(--lp-tap-lg);
+    height: var(--lp-tap-lg);
+    margin-inline-start: auto;
+    flex-shrink: 0;
+    font-size: 34px;
+  }
+  .seek-hit {
+    padding-block: 15px;
+    touch-action: pan-y;
+  }
+  .preview-progress-bar {
+    height: 14px;
+  }
+  .preview-progress-handle {
+    opacity: 1;
+    width: 28px;
+    height: 28px;
+  }
+}
+
+@media (max-height: 559px) and (any-pointer: coarse) and (min-width: 600px) {
+  .time-info {
+    font-size: 11px;
+  }
+  .preview-progress-bar {
+    height: 8px;
   }
 }
 </style>

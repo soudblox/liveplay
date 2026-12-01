@@ -28,6 +28,9 @@
 
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
+import { useCompactLayout } from '~/composables/useCompactLayout';
+
+const { isCoarse } = useCompactLayout();
 
 const props = withDefaults(defineProps<{
   db: number;
@@ -131,7 +134,7 @@ function draw() {
   ctx.stroke();
 
   // Thumb
-  const thumbR = 6;
+  const thumbR = isCoarse.value ? 11 : 6;
   ctx.fillStyle = accent;
   ctx.strokeStyle = surface;
   ctx.lineWidth = 2;
@@ -244,5 +247,11 @@ function clampToStep(db: number, fine: boolean): number {
   display: block;
   width: 100%;
   height: 100%;
+}
+
+@media (max-width: 767px), (max-width: 1024px) and (any-pointer: coarse), (max-height: 559px) and (any-pointer: coarse) {
+  .canvas-fader {
+    width: var(--lp-tap);
+  }
 }
 </style>

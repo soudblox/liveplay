@@ -1,7 +1,7 @@
 <template>
   <transition name="fade">
-    <div v-if="visible" class="clm-overlay">
-      <div class="clm-dialog">
+    <div v-if="visible" class="clm-overlay lp-sheet-backdrop">
+      <div class="clm-dialog lp-sheet">
         <div class="clm-header">
           <span class="material-symbols-rounded clm-icon">cloud_off</span>
           <h2>{{ t('connectionLost.title') }}</h2>
@@ -28,19 +28,21 @@
             <span class="material-symbols-rounded">sync</span>
             <span>{{ t('connectionLost.reconnect') }}</span>
           </button>
-          <button class="clm-btn" @click="onRestart">
+          <button v-if="hasElectron" class="clm-btn" @click="onRestart">
             <span class="material-symbols-rounded">restart_alt</span>
             <span>{{ t('connectionLost.restart') }}</span>
           </button>
-          <button class="clm-btn" @click="onExit">
+          <button v-if="hasElectron" class="clm-btn" @click="onExit">
             <span class="material-symbols-rounded">logout</span>
             <span>{{ t('connectionLost.exit') }}</span>
           </button>
         </div>
         <p class="clm-hint">
           {{ t('connectionLost.reconnectHint') }}
-          {{ t('connectionLost.restartHint') }}
-          {{ t('connectionLost.exitHint') }}
+          <template v-if="hasElectron">
+            {{ t('connectionLost.restartHint') }}
+            {{ t('connectionLost.exitHint') }}
+          </template>
         </p>
       </div>
     </div>
@@ -50,6 +52,7 @@
 <script setup lang="ts">
 const { t } = useLocalization();
 const server = useLiveplayServer();
+const hasElectron = import.meta.client && !!(window as any).electronAPI;
 const visible = computed(() => !!server.connectionLost);
 const attempts = computed(() => Number(server.failedReconnectAttempts) || 0);
 

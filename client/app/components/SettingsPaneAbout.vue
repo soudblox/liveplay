@@ -73,7 +73,7 @@ import { version as buildVersion } from '~~/package.json';
 // Settings page already provides.
 import contributorsJson from '~~/assets/json/contributors.json';
 
-const REPO_URL = 'https://github.com/tdoukinitsas/liveplay';
+const REPO_URL = 'https://github.com/soudblox/liveplay';
 const LICENSE_URL = 'https://www.gnu.org/licenses/agpl-3.0.en.html';
 
 const { t } = useLocalization();
@@ -99,8 +99,11 @@ onMounted(async () => {
 });
 
 const openExternal = (url: string) => {
-  if (import.meta.client && window.electronAPI?.openExternal) {
+  if (!import.meta.client) return;
+  if (window.electronAPI?.openExternal) {
     window.electronAPI.openExternal(url);
+  } else {
+    window.open(url, '_blank', 'noopener,noreferrer');
   }
 };
 

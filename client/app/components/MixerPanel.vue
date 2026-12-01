@@ -498,4 +498,23 @@ async function dropBus(id: string, dropIndex: number) {
   border-left: 1px solid var(--color-border);
   background: var(--color-surface);
 }
+
+@media (max-width: 767px), (max-width: 1024px) and (any-pointer: coarse), (max-height: 559px) and (any-pointer: coarse) {
+  .mixer-header {
+    height: auto;
+    min-height: var(--lp-panel-header-h);
+    padding: 0 var(--spacing-sm);
+  }
+  .mixer-header h2,
+  .mixer-header-right :deep(.pane-controls) {
+    display: none;
+  }
+  .mixer-header-right {
+    margin-inline-start: auto;
+  }
+  .mixer__strips {
+    overscroll-behavior-x: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+}
 </style>

@@ -9,9 +9,16 @@
 // the same time, and each device should remember its own preference.
 // =====================================================================
 
+import { LP_COMPACT } from '~/composables/useCompactLayout';
+
 export type UiMode = 'edit' | 'playback';
 
 const STORAGE_KEY = 'liveplay-ui-mode';
+
+const opensInShowMode = (): boolean => {
+  try { return window.matchMedia(LP_COMPACT).matches; }
+  catch { return false; }
+};
 
 // Guards the one-time localStorage read so multiple components calling
 // useUiMode() don't repeatedly touch storage or clobber each other.
@@ -33,6 +40,7 @@ export const useUiMode = () => {
     } catch {
       // localStorage unavailable (e.g. private browsing) — fall back to 'edit'.
     }
+    if (opensInShowMode()) uiMode.value = 'playback';
 
     // Keep separate windows (e.g. the detached cart player) in sync. Each
     // window is its own renderer with its own useState, so a mode change in

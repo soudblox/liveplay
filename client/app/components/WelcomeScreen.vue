@@ -56,8 +56,9 @@
 
         <!-- Auto-discovered servers on this LAN. Populated by the UDP beacon
              and active solicitation. Header always shown so the user can
-             rescan even when nothing has been found yet. -->
-        <div class="discovered-servers">
+             rescan even when nothing has been found yet. mDNS discovery is
+             Electron-only (no UDP sockets in the browser), so hide in pure web. -->
+        <div v-if="hasElectron" class="discovered-servers">
           <div class="discovered-header">
             <span class="material-symbols-rounded" :class="{ spin: scanning }">radar</span>
             <span>{{ t('welcome.serversOnThisNetwork') }}</span>
@@ -124,7 +125,7 @@
           <p v-if="connectionError" class="remote-error">{{ connectionError }}</p>
         </div>
         <div class="remote-actions">
-          <button class="welcome-button" @click="stage = 'mode'">
+          <button v-if="hasElectron" class="welcome-button" @click="stage = 'mode'">
             <span class="material-symbols-rounded">arrow_back</span>
             <span>{{ t('welcome.back') }}</span>
           </button>
@@ -239,6 +240,7 @@ const server = useLiveplayServer();
 type Stage = 'mode' | 'remote' | 'project';
 const stage = ref<Stage>('mode');
 const mode  = ref<'local' | 'remote'>('local');
+const hasElectron = import.meta.client && !!(window as any).electronAPI;
 
 const remoteAddress   = ref('');
 const connecting      = ref(false);
@@ -359,6 +361,34 @@ onMounted(async () => {
         if (welcomeIntent === 'new') handleNewProject();
         else                          handleOpenProject();
       });
+    } else if (!(window as any).electronAPI) {
+      // Pure-web context: there is no "local" mode (the browser can't spawn the
+      // C++ server), so skip the Local/Remote picker entirely. Probe /api/health
+      // on the resolved default (saved address or same-origin proxy) first; only
+      // connect on success.
+      mode.value = 'remote';
+      const candidate = (server.serverUrl ?? '').replace(/\/+$/, '');
+      const isOrigin  = candidate === window.location.origin;
+      if (candidate) {
+        stage.value = 'remote';
+        connecting.value = true;
+        connectionError.value = '';
+        try {
+          await probeServerReachable(candidate);
+          server.setServerUrl(candidate);
+          if (await tryRejoinExistingProject()) return;
+          stage.value = 'project';
+        } catch (e: any) {
+          remoteAddress.value = stripScheme(candidate);
+          connectionError.value = isOrigin
+            ? ''
+            : t('welcome.connectionFailed') + ' (' + (e?.message ?? e) + ')';
+        } finally {
+          connecting.value = false;
+        }
+      } else {
+        stage.value = 'remote';
+      }
     } else {
       // Always go through the mode-picker so the user is in control of the
       // current session's server target. We could skip if connected, but the
@@ -551,7 +581,7 @@ function chooseRemote() {
 }
 
 function changeMode() {
-  stage.value = 'mode';
+  stage.value = hasElectron ? 'mode' : 'remote';
   connectionError.value = '';
 }
 
@@ -1149,5 +1179,47 @@ if (import.meta.client && (window as any).electronAPI) {
   filter: brightness(1.1);
   background: var(--color-accent);
   border-color: var(--color-accent);
+}
+
+@media (max-width: 767px), (max-width: 1024px) and (any-pointer: coarse), (max-height: 559px) and (any-pointer: coarse) {
+  .welcome-screen {
+    align-items: flex-start;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  .welcome-container {
+    width: 100%;
+    min-width: 0;
+    max-width: none;
+    padding:
+      calc(var(--spacing-lg) + env(safe-area-inset-top))
+      var(--spacing-md)
+      calc(var(--spacing-lg) + env(safe-area-inset-bottom));
+  }
+  .welcome-header {
+    flex-direction: column;
+    gap: var(--spacing-sm);
+    margin-bottom: var(--spacing-lg);
+  }
+  .welcome-logo {
+    width: 56px;
+    height: 56px;
+  }
+  .welcome-title {
+    font-size: 34px;
+    letter-spacing: -1px;
+  }
+  .welcome-subtitle {
+    font-size: 15px;
+  }
+  .remote-actions {
+    flex-direction: column-reverse;
+  }
+  .remote-actions .welcome-button,
+  .welcome-actions .welcome-button {
+    width: 100%;
+    justify-content: center;
+    min-height: 48px;
+  }
 }
 </style>

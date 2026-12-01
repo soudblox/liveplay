@@ -1978,4 +1978,34 @@ onUnmounted(() => {
   left: auto;
 }
 
+@media (max-width: 767px), (max-width: 1024px) and (any-pointer: coarse), (max-height: 559px) and (any-pointer: coarse) {
+  .waveform-trimmer {
+    flex-direction: column;
+    max-height: none;
+    overflow: visible;
+  }
+  .volume-control-section {
+    min-width: 0;
+    flex-direction: row;
+    align-items: center;
+  }
+  .time-display-section,
+  .fade-controls-section {
+    width: 100%;
+    min-width: 0;
+  }
+  .waveform-container {
+    height: 160px;
+  }
+  .trim-grip,
+  .fade-grip {
+    width: var(--lp-tap);
+    height: var(--lp-tap);
+  }
+  .time-display-section input,
+  .fade-controls-section input {
+    padding: 0 4px;
+  }
+}
+
 </style>

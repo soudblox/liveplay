@@ -40,7 +40,7 @@
 
       <!-- The panes: Playlist, Cart Player, Mixer. Always here, so a pane
            closed from its own header or dragged shut is one click away. -->
-      <WorkspaceBar :icon-only="fitLevel >= 5" />
+      <WorkspaceBar class="header-workspace" :icon-only="fitLevel >= 5" />
 
       <span class="header-divider" aria-hidden="true"></span>
 
@@ -53,6 +53,74 @@
         :title="t('settings.title')"
         @click="openSettings()"
       />
+
+      <Btn
+        v-if="hasElectron"
+        class="header-action"
+        :class="{ 'header-action--icon': fitLevel >= 3 }"
+        icon="share"
+        :text="t('webShare.button')"
+        :title="t('webShare.button')"
+        @click="showWebShare = true"
+      />
+
+      <!-- Mobile overflow menu: folds header actions into a ⋯ menu on phones. -->
+      <div class="header-overflow">
+        <button
+          type="button"
+          class="header-overflow__btn"
+          :class="{ 'header-overflow__btn--alert': !autoSaveEnabled && hasUnsavedChanges }"
+          aria-label="Menu"
+          @click="showHeaderMenu = !showHeaderMenu"
+        >
+          <span class="material-symbols-rounded">more_vert</span>
+        </button>
+        <template v-if="showHeaderMenu">
+          <div class="header-overflow__backdrop" @click="showHeaderMenu = false"></div>
+          <div class="header-overflow__menu">
+            <button
+              type="button"
+              class="header-overflow__autosave"
+              role="switch"
+              :aria-checked="autoSaveEnabled"
+              :disabled="!currentProject"
+              @click="setAutoSave(!autoSaveEnabled)"
+            >
+              <span class="material-symbols-rounded">save</span>
+              <span>{{ t('project.autosave') }}</span>
+              <span class="autosave-toggle__track" :class="{ 'autosave-toggle__track--on': autoSaveEnabled }">
+                <span class="autosave-toggle__thumb"></span>
+              </span>
+            </button>
+            <button
+              type="button"
+              class="header-overflow__autosave"
+              role="switch"
+              :aria-checked="uiMode === 'playback'"
+              :disabled="!currentProject"
+              @click="toggleUiMode()"
+            >
+              <span class="material-symbols-rounded">theaters</span>
+              <span>{{ t('showMode.toggle') }}</span>
+              <span class="autosave-toggle__track" :class="{ 'autosave-toggle__track--on': uiMode === 'playback' }">
+                <span class="autosave-toggle__thumb"></span>
+              </span>
+            </button>
+            <button v-if="fullscreenSupported" type="button" @click="toggleFullscreen()">
+              <span class="material-symbols-rounded">{{ isFullscreen ? 'fullscreen_exit' : 'fullscreen' }}</span>
+              <span>{{ isFullscreen ? t('project.exitFullscreen') : t('project.enterFullscreen') }}</span>
+            </button>
+            <button type="button" @click="openSettings(); showHeaderMenu = false">
+              <span class="material-symbols-rounded">settings</span>
+              <span>{{ t('settings.title') }}</span>
+            </button>
+            <button v-if="hasElectron" type="button" @click="showWebShare = true; showHeaderMenu = false">
+              <span class="material-symbols-rounded">share</span>
+              <span>{{ t('webShare.button') }}</span>
+            </button>
+          </div>
+        </template>
+      </div>
 
       <span class="header-divider" aria-hidden="true"></span>
 
@@ -100,7 +168,7 @@
       <!-- Clock pair: wall clock always shown; LTC box only appears once an
            LTC output device is configured in Project Settings — otherwise
            it's permanent header clutter that never does anything. -->
-      <div class="clock-pair">
+      <div class="clock-pair" :class="{ 'clock-pair--immersive': isFullscreen }">
         <div class="digital-clock clock--active">
           <span class="clock-label">{{ t('project.clock') }}</span>
           <span class="clock-value">{{ currentTime }}</span>
@@ -110,14 +178,29 @@
           <span class="clock-value">{{ ltcTimecode ?? '--:--:--:--' }}</span>
         </div>
       </div>
+
+      <!-- Phone master level chip (shown when compact and signal is present). -->
+      <div v-if="isCompact && masterHasSignal" class="header-meter" :title="t('project.masterLevel')">
+        <LiveMeterBar source="master" :index="masterLeftIdx" vertical :min-db="-60" :max-db="0" />
+        <LiveMeterBar source="master" :index="masterRightIdx" vertical :min-db="-60" :max-db="0" />
+      </div>
     </div>
   </div>
+
+  <WebShareModal
+    v-if="showWebShare"
+    @close="showWebShare = false"
+  />
 
 </template>
 
 <script setup lang="ts">
 import Btn from './Btn.vue';
 import WorkspaceBar from './WorkspaceBar.vue';
+import WebShareModal from './WebShareModal.vue';
+import LiveMeterBar from './LiveMeterBar.vue';
+import { useMasterMeter } from '~/composables/useLiveMeters';
+import { useCompactLayout, lpFullscreenSupported, lpToggleFullscreen } from '~/composables/useCompactLayout';
 import type { AudioItem } from '~/types/project';
 
 const { currentProject, findItemByUuid, findItemByIndex, autoSaveEnabled, hasUnsavedChanges, setAutoSave } = useProject();
@@ -131,6 +214,21 @@ const { uiMode, toggleUiMode } = useUiMode();
 const { open: openSettings } = useSettingsPage();
 const { currentLocale } = useLocalization();
 const server = useLiveplayServer();
+
+const { isCompact, isFullscreen } = useCompactLayout();
+const toggleFullscreen = lpToggleFullscreen;
+const fullscreenSupported = import.meta.client ? lpFullscreenSupported() : false;
+
+const masterBus = computed(() => server.buses.find(b => b.master));
+const masterLeftIdx = computed(() => masterBus.value?.masters?.[0] ?? 0);
+const masterRightIdx = computed(() => masterBus.value?.masters?.[1] ?? 1);
+const masterL = useMasterMeter(() => (isCompact.value ? masterLeftIdx.value : null));
+const masterR = useMasterMeter(() => (isCompact.value ? masterRightIdx.value : null));
+const masterHasSignal = computed(() => masterL.peak.value > -60 || masterR.peak.value > -60);
+
+const showWebShare = ref(false);
+const hasElectron = import.meta.client && !!(window as any).electronAPI;
+const showHeaderMenu = ref(false);
 
 // The operator's own theme (U4), not the open document's. The RESOLVED mode,
 // because the preference can say "system" and a logo cannot be drawn in that.
@@ -166,7 +264,7 @@ const warningRef = ref<HTMLElement | null>(null);
 
 const warningMode = ref<'center' | 'gap' | 'left'>('center');
 const warningLeftPx = ref(0);
-const hideTitle = computed(() => !!silenceWarning.value && warningMode.value === 'left');
+const hideTitle = computed(() => !!silenceWarning.value && warningMode.value === 'left' && !isCompact.value);
 
 const warningStyle = computed(() => ({
   left: `${warningLeftPx.value}px`,
@@ -176,6 +274,7 @@ const warningStyle = computed(() => ({
 const PLACEMENT_MARGIN = 12; // breathing room kept from neighbouring blocks
 
 function recomputeWarningPlacement() {
+  if (isCompact.value) return;
   const header = headerRef.value;
   const warning = warningRef.value;
   const left = leftRef.value;
@@ -721,4 +820,182 @@ onMounted(() => {
 @keyframes flash-slow   { 0%, 100% { opacity: 0; } 50% { opacity: 1; } }
 @keyframes flash-medium { 0%, 100% { opacity: 0; } 50% { opacity: 1; } }
 @keyframes flash-fast   { 0%, 100% { opacity: 0; } 50% { opacity: 1; } }
+
+// ---- Mobile overflow menu (hidden on desktop) --------------------------
+.header-overflow {
+  display: none;
+  position: relative;
+}
+.header-overflow__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--border-radius-md);
+  background: var(--color-background);
+  color: var(--color-text-primary);
+  cursor: pointer;
+
+  .material-symbols-rounded { font-size: 22px; }
+}
+.header-overflow__btn--alert::after {
+  content: '';
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--color-warning);
+}
+.header-overflow__backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+}
+.header-overflow__menu {
+  position: fixed;
+  top: calc(env(safe-area-inset-top) + var(--lp-header-h, 60px) + var(--spacing-xs));
+  right: calc(env(safe-area-inset-right) + var(--spacing-md));
+  z-index: 1001;
+  min-width: 200px;
+  display: flex;
+  flex-direction: column;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--border-radius-md);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+  overflow: hidden;
+
+  button {
+    display: flex;
+    align-items: center;
+    gap: var(--spacing-md);
+    padding: var(--spacing-md);
+    min-height: var(--lp-tap, 44px);
+    background: transparent;
+    border: none;
+    color: var(--color-text-primary);
+    font-size: 15px;
+    text-align: left;
+    cursor: pointer;
+
+    @media (any-hover: hover) and (any-pointer: fine) {
+      &:hover { background: var(--color-surface-hover); }
+    }
+    .material-symbols-rounded { font-size: 20px; }
+  }
+}
+
+.header-overflow__autosave {
+  border-bottom: 1px solid var(--color-border) !important;
+
+  .autosave-toggle__track {
+    margin-inline-start: auto;
+  }
+
+  &:disabled {
+    opacity: 0.4;
+  }
+}
+
+@media (max-width: 767px), (max-width: 1024px) and (any-pointer: coarse), (max-height: 559px) and (any-pointer: coarse) {
+  .header-workspace,
+  .header-divider,
+  .header-action,
+  .autosave-toggle,
+  .unsaved-pill { display: none; }
+  .header-overflow { display: block; }
+
+  .header-overflow__btn {
+    width: var(--lp-tap);
+    height: var(--lp-tap);
+  }
+  .header-overflow__btn .material-symbols-rounded {
+    font-size: var(--lp-tap-icon);
+  }
+
+  .project-header {
+    gap: var(--spacing-sm);
+    padding:
+      calc(var(--spacing-sm) + env(safe-area-inset-top))
+      var(--spacing-md)
+      var(--spacing-sm)
+      var(--spacing-md);
+    flex-wrap: wrap;
+  }
+  .header-left {
+    flex: 1 1 0;
+    min-width: 0;
+    overflow: hidden;
+  }
+  .project-name {
+    max-width: none;
+    flex: 1 1 auto;
+    min-width: 6ch;
+    font-size: 16px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .header-right {
+    flex: 0 0 auto;
+    gap: var(--spacing-sm);
+  }
+
+  .clock-pair { display: flex; }
+  .clock-pair .digital-clock:first-child { display: none; }
+  .clock-pair .digital-clock.clock--inactive { display: none; }
+  .clock-pair--immersive .digital-clock:first-child { display: flex; }
+  .digital-clock {
+    min-width: 0;
+    padding: 2px 6px;
+    border-width: 1px;
+  }
+  .clock-label { display: none; }
+  .clock-value { font-size: 14px; }
+
+  .header-meter {
+    display: flex;
+    gap: 2px;
+    width: 16px;
+    height: 32px;
+    flex: 0 0 auto;
+    padding: 2px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--border-radius-sm);
+    background: var(--color-background);
+  }
+  .header-meter :deep(.live-meter) {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  .silence-warning {
+    position: static;
+    left: auto !important;
+    transform: none !important;
+    display: block;
+    order: 99;
+    flex: 1 0 100%;
+    text-align: center;
+    border-radius: 0;
+    font-size: 15px;
+    padding: 4px var(--spacing-md);
+    margin: var(--spacing-sm) calc(-1 * var(--spacing-md)) calc(-1 * var(--spacing-sm));
+  }
+}
+
+@media (max-height: 559px) and (any-pointer: coarse) and (min-width: 600px) {
+  .project-header {
+    padding:
+      calc(var(--spacing-xs) + env(safe-area-inset-top))
+      var(--spacing-md)
+      var(--spacing-xs)
+      var(--spacing-md);
+  }
+}
 </style>

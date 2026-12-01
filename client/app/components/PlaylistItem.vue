@@ -45,6 +45,10 @@
     <div
       class="item-content"
       @click="handleSelect"
+      @pointerdown="onRowPointerDown"
+      @pointermove="onRowPointerMove"
+      @pointerup="onRowPointerUp"
+      @pointercancel="onRowPointerUp"
       :draggable="!showMode"
       @dragstart="handleDragStart"
     >
@@ -193,6 +197,7 @@
             :icon="'headphones'"
             :highlight-color="isPreviewing ? 'var(--color-accent)' : 'var(--color-success)'"
             :is-active="isPreviewing"
+            class="pl-act--hide-compact"
             :class="{ 'no-device': !previewReady }"
             context="Playlist"
             @click.stop="isPreviewing ? handleStopPreview() : handleStartPreview()"
@@ -200,7 +205,9 @@
           />
           <ActionButton
             :icon="isPlaying ? 'stop' : 'play_arrow'"
+            :label="isPlaying ? t('actions.stop') : t('actions.play')"
             :highlight-color="isPlaying ? 'var(--color-danger)' : 'var(--color-success)'"
+            class="pl-act--play"
             context="Playlist"
             @click.stop="isPlaying ? handleStop() : handlePlay()"
             :title="isPlaying ? t('actions.stop') : t('actions.play')"
@@ -210,6 +217,7 @@
             highlight-color="var(--color-warning)"
             active-text-color="black"
             :is-active="isManuallyQueued"
+            class="pl-act--hide-compact pl-act--next"
             context="Playlist"
             @click.stop="handleSetAsNext"
             :title="t('actions.setAsNext')"
@@ -218,6 +226,7 @@
             v-if="!showMode"
             icon="settings"
             highlight-color="var(--color-accent)"
+            class="pl-act--edit"
             context="Playlist"
             @click.stop="handleEdit"
             :title="t('actions.edit')"
@@ -226,6 +235,7 @@
             v-if="!showMode"
             icon="delete"
             highlight-color="var(--color-danger)"
+            class="pl-act--hide-compact"
             context="Playlist"
             @click.stop="handleDelete"
             :title="t('actions.delete')"
@@ -251,6 +261,7 @@
 import { v4 as uuidv4 } from 'uuid';
 import type { AudioItem, GroupItem, BaseItem } from '~/types/project';
 import ActionButton from './ActionButton.vue';
+import { useCompactLayout } from '~/composables/useCompactLayout';
 import { useOutputTarget, METER_COLORS } from '~/composables/useOutputTarget';
 import { calculatePerceivedLoudness } from '~/utils/audio';
 import { runTime, formatRunTime } from '~/utils/groupTiming';
@@ -286,6 +297,34 @@ const { levels: outputTargetLevels } = useOutputTarget();
 const { playCue, stopCue, activeCues, activeGroups, triggerGroup, nextItemOverrideUuid, autoNextItemUuid, setNextItem } = useAudioEngine();
 const { t } = useLocalization();
 const { uiMode } = useUiMode();
+const { isCoarse } = useCompactLayout();
+
+let longPressTimer: ReturnType<typeof setTimeout> | null = null;
+let longPressStartX = 0;
+let longPressStartY = 0;
+
+function clearLongPress() {
+  if (longPressTimer) { clearTimeout(longPressTimer); longPressTimer = null; }
+}
+
+function onRowPointerDown(e: PointerEvent) {
+  if (!isCoarse.value) return;
+  longPressStartX = e.clientX;
+  longPressStartY = e.clientY;
+  longPressTimer = setTimeout(() => {
+    longPressTimer = null;
+    toggleItemSelection(props.item.uuid, true, false);
+  }, 500);
+}
+
+function onRowPointerMove(e: PointerEvent) {
+  if (!longPressTimer) return;
+  if (Math.abs(e.clientX - longPressStartX) > 6 || Math.abs(e.clientY - longPressStartY) > 6) clearLongPress();
+}
+
+function onRowPointerUp() {
+  clearLongPress();
+}
 
 // Show Mode strips edit affordances (preview/edit/delete + drag) and scales the
 // row up for touch, while keeping waveform, colour, duration, behaviour flags
@@ -1333,6 +1372,142 @@ const findItemByIndex = (index: number[]): AudioItem | GroupItem | null => {
         font-size: calc(22px * var(--playlist-item-scale, 1));
       }
     }
+  }
+}
+
+@media (max-width: 767px), (max-width: 1024px) and (any-pointer: coarse), (max-height: 559px) and (any-pointer: coarse) {
+  .item-left {
+    flex-wrap: nowrap;
+    min-width: 0;
+    overflow: hidden;
+    gap: 6px;
+  }
+  .item-name           { order: 10; }
+  .item-namecol        { order: 10; }
+  .bus-badge           { order: 14; }
+  .media-missing-icon  { order: 15; }
+  .peak-warning-icon   { order: 16; }
+  .status-pill         { order: 20; }
+  .behavior-indicators { order: 30; }
+  .item-duration       { order: 40; }
+  .item-timecol        { order: 40; margin: 0; }
+  .item-actions        { order: 50; }
+  .item-actions {
+    flex-basis: auto;
+    flex-shrink: 0;
+    gap: var(--lp-gap-tap);
+    margin-top: 0;
+    margin-inline-start: auto;
+  }
+  .item-content {
+    padding: 4px var(--spacing-sm);
+    min-height: var(--lp-row-h);
+  }
+  .playlist-item {
+    margin-bottom: 0;
+  }
+  .item-name {
+    font-size: 17px;
+    font-weight: 700;
+    flex: 1 1 6ch;
+    min-width: 6ch;
+  }
+  .item-index {
+    font-size: 13px;
+    min-width: 18px;
+    flex-shrink: 0;
+  }
+  .item-duration {
+    font-size: 12px;
+    margin-left: 0;
+    flex-shrink: 1;
+    min-width: 0;
+    overflow: hidden;
+  }
+  .status-pill {
+    font-size: 11px;
+    height: 20px;
+    padding: 0 6px;
+    max-width: 9ch;
+    overflow: hidden;
+    flex-shrink: 0;
+  }
+  .status-pill.playing {
+    display: none;
+  }
+  .peak-warning-icon,
+  .media-missing-icon {
+    font-size: 15px;
+    flex-shrink: 0;
+  }
+  .behavior-indicators {
+    display: flex;
+    margin-left: 0;
+    gap: 2px;
+    max-width: 20px;
+    overflow: hidden;
+    flex-shrink: 1;
+  }
+  .behavior-indicators .behavior-icon {
+    font-size: 14px;
+    opacity: 1;
+  }
+  .pl-act--hide-compact {
+    display: none;
+  }
+  .playlist-item.show-mode .pl-act--next {
+    display: flex;
+    width: var(--lp-tap);
+    height: var(--lp-tap);
+  }
+  .item-actions :deep(.pl-act--play) {
+    order: -1;
+    width: 56px;
+    height: 48px;
+    border-width: 2px;
+    flex-direction: column;
+    gap: 0;
+  }
+  .item-actions :deep(.pl-act--play .action-btn__label) {
+    display: block;
+    font-size: 9px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    line-height: 1;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .item-actions :deep(.pl-act--edit) {
+    width: var(--lp-tap);
+    height: var(--lp-tap);
+  }
+  .item-actions :deep(.action-btn .material-symbols-rounded) {
+    font-size: var(--lp-tap-icon);
+  }
+  .expand-btn {
+    width: var(--lp-tap);
+    height: var(--lp-tap);
+    margin-left: -6px;
+    flex-shrink: 0;
+  }
+  .expand-btn .material-symbols-rounded {
+    font-size: var(--lp-tap-icon);
+  }
+  .item-icon {
+    display: none;
+  }
+  .group-children {
+    padding-left: 8px;
+    border-left: 2px solid var(--color-border);
+  }
+}
+
+@media (max-height: 559px) and (any-pointer: coarse) and (min-width: 600px) {
+  .item-content {
+    padding-block: 2px;
   }
 }
 </style>

@@ -198,7 +198,8 @@
     "loading": "Wird geladen…",
     "error": "Fehler",
     "cancel": "Abbrechen",
-    "moreInfo": "Weitere Informationen"
+    "moreInfo": "Weitere Informationen",
+    "done": "Fertig"
   },
   "project": {
     "enterName": "Projektnamen eingeben",
@@ -212,7 +213,10 @@
     "autosave": "Automatisch speichern",
     "unsavedChanges": "Ungespeicherte Änderungen",
     "creating": "Projekt wird erstellt…",
-    "loading": "Projekt wird geladen…"
+    "loading": "Projekt wird geladen…",
+    "enterFullscreen": "Vollbild",
+    "exitFullscreen": "Vollbild beenden",
+    "masterLevel": "Master-Pegel"
   },
   "playlist": {
     "title": "Playlist",
@@ -292,7 +296,9 @@
     "reserved": "Diese Tastenkombination ist reserviert",
     "resetDefaults": "Auf Standardwerte zurücksetzen",
     "groupSlot": "Playlist-Gruppe: spielt die ganze Gruppe von diesem Slot ab",
-    "choosePlaylist": "Welche Playlist starten?"
+    "choosePlaylist": "Welche Playlist starten?",
+    "showEmptySlots": "Leere Slots anzeigen",
+    "tapAgain": "Nochmal tippen"
   },
   "behaviors": {
     "startPlayNext": "Start: Nächstes abspielen",
@@ -465,7 +471,9 @@
     "stopPreview": "Vorhören stoppen",
     "clickToEdit": "Klicken, um einen Wert einzugeben",
     "confirmDelete": "„{name}“ löschen?",
-    "previewNoBus": "Der Preview-Bus hat keinen Ausgang. Legen Sie im Mixer einen fest."
+    "previewNoBus": "Der Preview-Bus hat keinen Ausgang. Legen Sie im Mixer einen fest.",
+    "moveUp": "Nach oben",
+    "moveDown": "Nach unten"
   },
   "about": {
     "developedBy": "Entwickelt von",
@@ -1743,5 +1751,41 @@
         }
       }
     }
+  },
+  "webShare": {
+    "button": "Teilen",
+    "title": "Mit Handy & Tablet teilen",
+    "subtitle": "Liefere die LivePlay-Oberfläche an andere Geräte — direkt aus dieser App, ohne Zusatzsoftware.",
+    "lanTitle": "Lokales Netzwerk",
+    "lanHint": "Gleiches WLAN. Code scannen, um die Oberfläche am Handy zu öffnen.",
+    "tunnelTitle": "Cloudflare-Tunnel (Internet)",
+    "tunnelHint": "Von überall per HTTPS erreichbar. Braucht Internet am Veranstaltungsort.",
+    "start": "Starten",
+    "stop": "Stoppen",
+    "starting": "Startet…",
+    "copy": "Kopieren",
+    "login": "Login",
+    "lanScanHint": "Diese Adresse auf einem Gerät im selben Netz öffnen.",
+    "tunnelWarn": "Öffentlich im Internet. Wer Link und Login hat, kann den Server steuern und auf Dateien zugreifen — Login nur an vertraute Personen geben und den Tunnel nach dem Event stoppen.",
+    "authToggle": "Login verlangen (BasicAuth bei aktivem Tunnel)",
+    "authOffWarn": "Login deaktiviert: Wer die URL kennt, kann den Server ohne Passwort steuern und auf Dateien zugreifen. Nur in vertrauten Szenarien abschalten.",
+    "pinLabel": "PIN",
+    "pinRandom": "leer = zufällig",
+    "pinSave": "PIN setzen",
+    "pinSaved": "PIN gesetzt. Sofort aktiv, falls der Tunnel läuft – sonst beim Start.",
+    "pinClearedMsg": "Zufällige PIN aktiv.",
+    "tunnelStableBadge": "Feste URL",
+    "tunnelStableHint": "Diese Adresse bleibt auf diesem Rechner dauerhaft gleich — auch nach Neustart.",
+    "tunnelConfigTitle": "Feste URL einrichten (optional)",
+    "tunnelConfigIntro": "Standardmäßig vergibt Cloudflare bei jedem Start eine zufällige Adresse. Mit eigenem Cloudflare-Konto + Domain bleibt die Adresse auf diesem Rechner dauerhaft gleich. Lege dafür einen „Named Tunnel\" an, setze im Cloudflare-Dashboard den Dienst auf http://localhost:8088 und trage Hostname + Token hier ein.",
+    "tunnelConfigHostname": "Hostname (z. B. liveplay.deine-domain.de)",
+    "tunnelConfigToken": "Cloudflare-Tunnel-Token",
+    "tunnelConfigSave": "Speichern",
+    "tunnelConfigClear": "Zurück zur Zufalls-URL",
+    "tunnelConfigEnv": "Über Umgebungsvariablen konfiguriert — hier nur lesbar.",
+    "tunnelConfigSaved": "Gespeichert. Beim nächsten Tunnel-Start aktiv.",
+    "tunnelConfigKeepToken": "Bereits gespeicherter Token bleibt erhalten. Zum Ändern neuen Token eingeben.",
+    "tunnelConfigPath": "Konfigurationsdatei:",
+    "installHint": "Tipp: Am Handy über das Browsermenü LivePlay installieren bzw. zum Startbildschirm hinzufügen — das blendet die Adressleiste aus und du bekommst den ganzen Bildschirm."
   }
 }

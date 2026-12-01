@@ -1,9 +1,9 @@
 <template>
   <Teleport to="body">
-    <div v-if="open" class="picker-backdrop" @click.self="cancel">
-      <div class="picker">
+    <div v-if="open" class="picker-backdrop lp-sheet-backdrop" @click.self="cancel">
+      <div class="picker lp-sheet">
         <!-- Top toolbar: navigation + breadcrumb path -->
-        <header class="toolbar">
+        <header class="toolbar lp-sheet__bar lp-sheet__bar--top">
           <button class="nav-btn neutral" :disabled="historyBack.length === 0" @click="goBack" :title="t('fileBrowser.back')">←</button>
           <button class="nav-btn neutral" :disabled="!canGoUp" @click="goUp" :title="t('fileBrowser.upOneLevel')">↑</button>
           <input
@@ -493,6 +493,33 @@ watch(() => props.open, (o) => {
     &:hover:not(:disabled) { background: #353535; }
     &:disabled { opacity: 0.5; cursor: not-allowed; }
     &.primary { background: var(--color-accent); border-color: var(--color-accent); color: var(--color-on-accent, #fff); }
+  }
+}
+
+@media (max-width: 767px), (max-width: 1024px) and (any-pointer: coarse), (max-height: 559px) and (any-pointer: coarse) {
+  .filter-row {
+    flex-wrap: wrap;
+    row-gap: 8px;
+  }
+  .filter-row .spacer {
+    display: none;
+  }
+  .filter-row .btn {
+    flex: 1 1 45%;
+    min-height: var(--lp-tap);
+    justify-content: center;
+  }
+  .filter-row .filter {
+    flex: 1 1 100%;
+    min-height: var(--lp-tap);
+  }
+  .entry {
+    padding: 12px 14px;
+    min-height: var(--lp-tap);
+  }
+  .toolbar .nav-btn {
+    min-width: var(--lp-tap);
+    min-height: var(--lp-tap);
   }
 }
 </style>

@@ -1,7 +1,7 @@
 <template>
   <transition name="fade">
-    <div v-if="visible" class="lgn-overlay">
-      <div class="lgn-dialog">
+    <div v-if="visible" class="lgn-overlay lp-sheet-backdrop">
+      <div class="lgn-dialog lp-sheet">
         <div class="lgn-header">
           <span class="material-symbols-rounded lgn-icon">
             {{ isSetup ? 'person_add' : 'lock' }}

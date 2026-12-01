@@ -1538,6 +1538,33 @@ export const useProject = () => {
     saveProject();
   };
 
+  // Reorder a playlist item by one slot within its parent array (for touch/mobile
+  // where HTML5 drag-and-drop does not exist).
+  const moveItemBy = (uuid: string, delta: -1 | 1): void => {
+    if (!currentProject.value) return;
+    const item = findItemByUuid(uuid);
+    if (!item) return;
+
+    let parentArray: (AudioItem | GroupItem)[] = currentProject.value.items;
+    let parentIndex: number[] = [];
+    if (item.index.length > 1) {
+      const parentGroup = findItemByIndex(item.index.slice(0, -1));
+      if (!parentGroup || parentGroup.type !== 'group') return;
+      parentArray = (parentGroup as GroupItem).children;
+      parentIndex = parentGroup.index;
+    }
+
+    const from = parentArray.findIndex(i => i.uuid === uuid);
+    if (from === -1) return;
+    const to = from + delta;
+    if (to < 0 || to >= parentArray.length) return;
+
+    const [moved] = parentArray.splice(from, 1);
+    parentArray.splice(to, 0, moved);
+    updateIndices(parentArray, parentIndex);
+    saveProject();
+  };
+
   // Remove every selected item via the path appropriate to where the selection
   // lives. Playlist deletes pull items from the tree; cart deletes only
   // unassign slots. The set is snapshotted first because both paths mutate it.
@@ -2524,6 +2551,7 @@ export const useProject = () => {
     unsavedDiscard,
     unsavedCancel,
     selectionContext,
+    moveItemBy,
     deleteSelection,
     deleteCartItems,
     requestDeleteFromButton,

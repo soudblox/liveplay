@@ -227,6 +227,25 @@ contextBridge.exposeInMainWorld('electronAPI', {
     },
   },
 
+  // In-app web sharing — host the bundled web UI for phones on the LAN or via
+  // a Cloudflare tunnel.
+  webShare: {
+    getStatus:   ()     => ipcRenderer.invoke('web-share:get-status'),
+    startLan:    (opts) => ipcRenderer.invoke('web-share:start-lan', opts),
+    stopLan:     ()     => ipcRenderer.invoke('web-share:stop-lan'),
+    startTunnel: (opts) => ipcRenderer.invoke('web-share:start-tunnel', opts),
+    stopTunnel:  ()     => ipcRenderer.invoke('web-share:stop-tunnel'),
+    getTunnelConfig: ()    => ipcRenderer.invoke('web-share:get-tunnel-config'),
+    setTunnelConfig: (cfg) => ipcRenderer.invoke('web-share:set-tunnel-config', cfg),
+    setAuthEnabled:  (on)  => ipcRenderer.invoke('web-share:set-auth-enabled', on),
+    setPin:          (pin) => ipcRenderer.invoke('web-share:set-pin', pin),
+    onStateChange: (callback) => {
+      const listener = (_e, payload) => callback(payload);
+      ipcRenderer.on('web-share:state', listener);
+      return () => ipcRenderer.removeListener('web-share:state', listener);
+    },
+  },
+
   // LAN auto-discovery of other LivePlay servers (UDP beacons on the LAN).
   liveplayDiscovery: {
     start:   () => ipcRenderer.invoke('liveplay-discovery:start'),

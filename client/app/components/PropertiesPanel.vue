@@ -386,6 +386,34 @@
           />
         </div>
       </div>
+
+      <!-- Phone sheet actions (hidden on desktop) -->
+      <div v-if="isCompact && selectedItem" class="lp-props-actions">
+        <button v-if="selectedItem.type === 'audio'" type="button" @click="sheetTogglePreview">
+          <span class="material-symbols-rounded">headphones</span>
+          <span>{{ isSheetPreviewing ? t('actions.stopPreview') : t('actions.preview') }}</span>
+        </button>
+        <button type="button" @click="sheetSetAsNext">
+          <span class="material-symbols-rounded">fast_forward</span>
+          <span>{{ t('actions.setAsNext') }}</span>
+        </button>
+        <button type="button" @click="moveItemBy(selectedItem.uuid, -1)">
+          <span class="material-symbols-rounded">arrow_upward</span>
+          <span>{{ t('actions.moveUp') }}</span>
+        </button>
+        <button type="button" @click="moveItemBy(selectedItem.uuid, 1)">
+          <span class="material-symbols-rounded">arrow_downward</span>
+          <span>{{ t('actions.moveDown') }}</span>
+        </button>
+        <button type="button" class="lp-props-actions__danger" @click="sheetDelete">
+          <span class="material-symbols-rounded">delete</span>
+          <span>{{ selectionContext === 'cart' ? t('actions.remove') : t('actions.delete') }}</span>
+        </button>
+      </div>
+    </div>
+
+    <div v-if="isCompact" class="lp-props-done lp-sheet__bar lp-sheet__bar--bottom">
+      <button type="button" @click="handleClose">{{ t('common.done') }}</button>
     </div>
 
     <!-- Replace Media (issue #80): same picker as import, one file. -->
@@ -404,6 +432,7 @@ import FieldHelp from './FieldHelp.vue';
 import { calculatePerceivedLoudness } from '~/utils/audio';
 import { useOutputTarget } from '~/composables/useOutputTarget';
 import { changedPaths, isFieldMixed, propagateFields } from '~/utils/multiEdit';
+import { useCompactLayout } from '~/composables/useCompactLayout';
 
 const {
   selectedItem,
@@ -416,7 +445,43 @@ const {
   endItemBatch,
   formatItemIndex,
   parseItemIndexInput,
+  moveItemBy,
+  requestDeleteFromButton,
+  selectionContext,
+  previewItemUuid,
+  startPreview,
+  stopPreview,
 } = useProject();
+const { nextItemOverrideUuid, setNextItem } = useAudioEngine();
+const { isCompact } = useCompactLayout();
+const deckPane = useState<'playlist' | 'cart' | 'mixer'>('lp.deckPane', () => 'playlist');
+
+const isSheetPreviewing = computed(() => !!selectedItem.value && previewItemUuid.value === selectedItem.value.uuid);
+
+function sheetTogglePreview() {
+  const item = selectedItem.value;
+  if (!item || item.type !== 'audio') return;
+  if (isSheetPreviewing.value) { stopPreview(); return; }
+  const previewReady = !!_server.buses.find(b => b.preview)?.bound;
+  if (!previewReady) {
+    deckPane.value = 'mixer';
+    propertiesPanelOpen.value = false;
+    return;
+  }
+  startPreview(item.uuid);
+}
+
+function sheetSetAsNext() {
+  const item = selectedItem.value;
+  if (!item) return;
+  setNextItem(nextItemOverrideUuid.value === item.uuid ? null : item.uuid);
+}
+
+function sheetDelete() {
+  const item = selectedItem.value;
+  if (!item) return;
+  requestDeleteFromButton(item.uuid, selectionContext.value);
+}
 const { t } = useLocalization();
 const { levels: outputTargetLevels } = useOutputTarget();
 
@@ -1539,6 +1604,138 @@ const formatTime = (seconds: number): string => {
   }
   to {
     transform: rotate(360deg);
+  }
+}
+
+@media (max-width: 767px), (max-width: 1024px) and (any-pointer: coarse), (max-height: 559px) and (any-pointer: coarse) {
+  .properties-panel {
+    position: fixed;
+    left: 0;
+    right: 0;
+    top: calc(var(--lp-sheet-top) + env(safe-area-inset-top));
+    bottom: var(--lp-bottom-h);
+    height: auto;
+    width: 100%;
+    z-index: 1500;
+    box-sizing: border-box;
+    border-top: 1px solid var(--color-border);
+    border-radius: var(--border-radius-lg) var(--border-radius-lg) 0 0;
+    overflow: hidden;
+  }
+
+  .properties-header {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: var(--color-surface);
+    padding: var(--spacing-sm) var(--spacing-md);
+  }
+  .properties-header h3 {
+    flex: 1 1 auto;
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .close-btn {
+    flex: 0 0 auto;
+    width: var(--lp-tap);
+    height: var(--lp-tap);
+  }
+  .close-btn .material-symbols-rounded {
+    font-size: var(--lp-tap-icon);
+  }
+
+  .properties-tabs {
+    padding: 0 var(--spacing-sm);
+    scroll-snap-type: x proximity;
+    -webkit-overflow-scrolling: touch;
+  }
+  .tab-btn {
+    min-width: var(--lp-tap);
+    min-height: var(--lp-tap);
+    padding: 0 var(--spacing-sm);
+    scroll-snap-align: start;
+    flex-shrink: 0;
+    overflow: hidden;
+  }
+  .tab-btn > span:not(.material-symbols-rounded) {
+    display: none;
+  }
+  .tab-btn.active > span:not(.material-symbols-rounded) {
+    display: inline;
+  }
+  .tab-btn .material-symbols-rounded {
+    font-size: var(--lp-tap-icon);
+  }
+  .properties-tabs::after {
+    content: '';
+    position: sticky;
+    inset-inline-end: 0;
+    flex: 0 0 24px;
+    align-self: stretch;
+    background: linear-gradient(to right, transparent, var(--color-surface));
+  }
+  [dir='rtl'] .properties-tabs::after {
+    background: linear-gradient(to left, transparent, var(--color-surface));
+  }
+
+  .properties-content {
+    padding: var(--spacing-md);
+    overscroll-behavior: contain;
+  }
+  .tab-panel {
+    flex-direction: column;
+    gap: var(--spacing-md);
+  }
+  .property-field {
+    min-width: 0;
+    width: 100%;
+    flex: 1 1 auto;
+  }
+  .color-picker {
+    grid-template-columns: repeat(6, 1fr);
+    gap: var(--spacing-sm);
+  }
+
+  .lp-props-actions {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-sm);
+    margin-top: var(--spacing-lg);
+  }
+  .lp-props-actions button {
+    display: flex;
+    align-items: center;
+    gap: var(--spacing-md);
+    width: 100%;
+    min-height: 48px;
+    padding: 0 var(--spacing-md);
+    border: 1px solid var(--color-border);
+    border-radius: var(--border-radius-sm);
+    background: var(--color-background);
+    color: var(--color-text-primary);
+    font-size: 16px;
+    text-align: left;
+  }
+  .lp-props-actions__danger {
+    margin-top: var(--lp-sep);
+    color: var(--color-danger);
+    border-color: var(--color-danger);
+  }
+
+  .lp-props-done {
+    display: flex;
+  }
+  .lp-props-done button {
+    width: 100%;
+    min-height: 48px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--border-radius-sm);
+    background: var(--color-background);
+    color: var(--color-text-primary);
+    font-size: 16px;
+    font-weight: 600;
   }
 }
 </style>

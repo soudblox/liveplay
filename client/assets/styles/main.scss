@@ -87,6 +87,54 @@
   /* Text and icons on an accent fill; app.vue swaps it for near-black when the
      accent is light (a yellow fill in dark mode). */
   --color-on-accent: #ffffff;
+
+  // ---- Compact-layout tokens: neutral defaults --------------------------
+  --lp-bottom-h: 0px;
+  --lp-sheet-top: 0px;
+  --lp-indent: 24px;
+  --lp-input-fs-min: 0px;
+  --lp-input-h: auto;
+}
+
+// ---- Compact layout: the one place the phone scale is defined -----------
+@media (max-width: 767px), (max-width: 1024px) and (any-pointer: coarse), (max-height: 559px) and (any-pointer: coarse) {
+  :root {
+    --playback-controls-height: 104px;
+    --lp-header-h: 52px;
+    --lp-panel-header-h: 44px;
+    --lp-sheet-top: 52px;
+
+    --lp-tap-lg: 56px;
+    --lp-tap: 44px;
+    --lp-tap-sm: 40px;
+    --lp-tap-icon: 24px;
+
+    --lp-gap-tap: 12px;
+    --lp-sep: 24px;
+
+    --lp-row-h: 56px;
+    --lp-cart-row-h: 124px;
+    --lp-indent: 8px;
+
+    --lp-input-fs-min: 16px;
+    --lp-input-h: 44px;
+  }
+
+  #__nuxt {
+    height: 100vh;
+    height: 100dvh;
+  }
+}
+
+// ---- Phone in landscape ------------------------------------------------
+@media (max-height: 559px) and (any-pointer: coarse) and (min-width: 600px) {
+  :root {
+    --playback-controls-height: 84px;
+    --lp-header-h: 44px;
+    --lp-panel-header-h: 40px;
+    --lp-sheet-top: 44px;
+    --lp-row-h: 44px;
+  }
 }
 
 // Light theme
@@ -129,11 +177,21 @@
 }
 
 html,
-body,
+body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
 #__nuxt {
   width: 100%;
   height: 100%;
   overflow: hidden;
+}
+
+html {
+  -webkit-tap-highlight-color: transparent;
 }
 
 body {
@@ -141,7 +199,7 @@ body {
   font-size: 14px;
   line-height: 1.5;
   color: var(--color-text-primary);
-  background-color: var(--color-background);
+  background-color: var(--color-background, #161616);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   // The app is a desktop-style workspace where dragging reorders cues — it
@@ -178,21 +236,42 @@ span {
 }
 
 // Scrollbar styling
-::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+@media (any-pointer: fine) {
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: var(--color-surface);
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: var(--color-border);
+    border-radius: var(--border-radius-sm);
+
+    &:hover,
+    &:active {
+      background: var(--color-text-secondary);
+    }
+  }
 }
 
-::-webkit-scrollbar-track {
-  background: var(--color-surface);
-}
+@media (any-pointer: coarse) {
+  ::-webkit-scrollbar {
+    width: 0;
+    height: 0;
+  }
 
-::-webkit-scrollbar-thumb {
-  background: var(--color-border);
-  border-radius: var(--border-radius-sm);
+  * {
+    scrollbar-width: none;
+  }
 
-  &:hover {
-    background: var(--color-text-secondary);
+  .lp-scroll-fade {
+    mask-image: linear-gradient(to bottom, transparent 0, black 12px,
+        black calc(100% - 12px), transparent 100%);
+    -webkit-mask-image: linear-gradient(to bottom, transparent 0, black 12px,
+        black calc(100% - 12px), transparent 100%);
   }
 }
 
@@ -217,10 +296,27 @@ button {
   cursor: pointer;
   color: var(--color-text-primary);
   transition: all var(--transition-fast);
+  touch-action: manipulation;
 
   &:disabled {
     cursor: not-allowed;
     opacity: 0.5;
+  }
+}
+
+@media (any-pointer: coarse) {
+  button:active:not(:disabled),
+  .cart-slot:active {
+    transform: scale(0.96);
+    filter: brightness(1.35);
+    transition-duration: 0ms;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  button:active:not(:disabled),
+  .cart-slot:active {
+    transform: none;
   }
 }
 
@@ -299,6 +395,75 @@ select {
 
 .gap-lg {
   gap: var(--spacing-lg);
+}
+
+// ---- Phone sheet contract ----------------------------------------------
+@media (max-width: 767px), (max-width: 1024px) and (any-pointer: coarse), (max-height: 559px) and (any-pointer: coarse) {
+  input,
+  textarea,
+  select {
+    font-size: 16px;
+    min-height: var(--lp-input-h);
+  }
+
+  .lp-sheet-backdrop {
+    align-items: flex-end;
+    padding: 0;
+    padding-top: env(safe-area-inset-top);
+  }
+
+  .lp-sheet {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: var(--lp-bottom-h);
+    top: auto;
+    width: 100%;
+    min-width: 0;
+    max-width: none;
+    max-height: calc(100dvh - var(--lp-sheet-top) - var(--lp-bottom-h) - env(safe-area-inset-top));
+    border-radius: var(--border-radius-lg) var(--border-radius-lg) 0 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .lp-sheet__scroll {
+    flex: 1 1 auto;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .lp-sheet__bar {
+    position: sticky;
+    z-index: 1;
+    background: var(--color-surface);
+    min-height: var(--lp-tap-lg);
+    flex-shrink: 0;
+  }
+
+  .lp-sheet__bar--top {
+    top: 0;
+  }
+
+  .lp-sheet__bar--bottom {
+    bottom: 0;
+    padding-bottom: max(var(--spacing-sm), env(safe-area-inset-bottom));
+  }
+
+  .lp-close {
+    width: var(--lp-tap);
+    height: var(--lp-tap);
+    min-width: var(--lp-tap);
+    padding: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    font-size: 22px;
+    flex-shrink: 0;
+  }
 }
 
 // RTL Support

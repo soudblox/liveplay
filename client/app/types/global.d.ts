@@ -129,6 +129,19 @@ declare global {
         recentRemove: (path: string) => Promise<Array<{ path: string; name: string; folderPath: string; lastOpened: number }>>;
         recentClear: () => Promise<Array<never>>;
       };
+      // In-app web sharing (LAN + Cloudflare tunnel).
+      webShare?: {
+        getStatus: () => Promise<any>;
+        startLan: (opts?: { port?: number }) => Promise<any>;
+        stopLan: () => Promise<any>;
+        startTunnel: (opts?: { port?: number }) => Promise<any>;
+        stopTunnel: () => Promise<any>;
+        getTunnelConfig: () => Promise<any>;
+        setTunnelConfig: (cfg: any) => Promise<any>;
+        setAuthEnabled: (on: boolean) => Promise<any>;
+        setPin: (pin: string) => Promise<any>;
+        onStateChange: (callback: (payload: any) => void) => () => void;
+      };
     };
   }
 

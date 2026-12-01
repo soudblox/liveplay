@@ -1,10 +1,10 @@
 <template>
   <Teleport to="body">
-    <div v-if="open" class="modal-backdrop" @click.self="close">
-      <div class="modal">
-        <header>
+    <div v-if="open" class="modal-backdrop lp-sheet-backdrop" @click.self="close">
+      <div class="modal lp-sheet">
+        <header class="lp-sheet__bar lp-sheet__bar--top">
           <h2>{{ t('importAudio.title') }}</h2>
-          <button class="x" @click="close">✕</button>
+          <button class="x lp-close" @click="close">✕</button>
         </header>
 
         <!-- Source mode toggle. Only rendered when the server is on a
@@ -322,5 +322,17 @@ async function pickAndUpload() {
     }
   }
   .list-footer { display: flex; justify-content: flex-end; }
+}
+
+@media (max-width: 767px), (max-width: 1024px) and (any-pointer: coarse), (max-height: 559px) and (any-pointer: coarse) {
+  .uploaded li {
+    padding: 12px 10px;
+    min-height: var(--lp-tap);
+  }
+  .list-footer .btn {
+    width: 100%;
+    min-height: 48px;
+    justify-content: center;
+  }
 }
 </style>

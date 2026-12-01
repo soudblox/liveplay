@@ -9,17 +9,20 @@
     v-bind="$attrs"
   >
     <span class="material-symbols-rounded">{{ icon }}</span>
+    <span v-if="label" class="action-btn__label">{{ label }}</span>
   </button>
 </template>
 
 <script setup lang="ts">
 const props = withDefaults(defineProps<{
   icon: string;
+  label?: string;
   highlightColor?: string;
   activeTextColor?: string;
   context?: 'Playlist' | 'Cart';
   isActive?: boolean;
 }>(), {
+  label: '',
   highlightColor: 'var(--color-accent)',
   activeTextColor: 'white',
   context: 'Playlist',
@@ -50,16 +53,22 @@ const computedStyle = computed(() => {
   transition: all var(--transition-fast);
   cursor: pointer;
 
-  &:hover:not(:disabled) {
-    background-color: var(--action-highlight, var(--color-accent));
-    border-color: var(--action-highlight, var(--color-accent));
-    color: var(--action-text, white);
+  @media (any-hover: hover) and (any-pointer: fine) {
+    &:hover:not(:disabled) {
+      background-color: var(--action-highlight, var(--color-accent));
+      border-color: var(--action-highlight, var(--color-accent));
+      color: var(--action-text, white);
+    }
   }
 
   &:disabled {
     opacity: 0.4;
     cursor: not-allowed;
   }
+}
+
+.action-btn__label {
+  display: none;
 }
 
 .action-btn--playlist {

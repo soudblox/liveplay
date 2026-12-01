@@ -118,16 +118,13 @@ const emit = defineEmits<{
 
 const { t, currentLocale } = useLocalization();
 
-const WHATS_NEW_URL = 'https://tdoukinitsas.github.io/liveplay/whats-new/';
+const WHATS_NEW_URL = 'https://github.com/soudblox/liveplay/releases';
 
-// "2.6.1" is part of the 2.6 release page. A release without a page of its own
-// lands on the What's New index, so this link can't dead-end.
-const versionParts = computed(() => props.newVersion?.match(/(\d+)\.(\d+)/));
-const releaseLine = computed(() =>
-  versionParts.value ? `${versionParts.value[1]}.${versionParts.value[2]}` : props.newVersion);
+const releaseLine = computed(() => props.newVersion);
 const whatsNewUrl = computed(() => {
-  const page = versionParts.value ? `${versionParts.value[1]}-${versionParts.value[2]}/` : '';
-  return `${WHATS_NEW_URL}${page}?lang=${encodeURIComponent(currentLocale.value)}`;
+  return props.newVersion
+    ? `${WHATS_NEW_URL}/tag/${encodeURIComponent(props.newVersion)}`
+    : WHATS_NEW_URL;
 });
 
 const openWhatsNew = () => {
@@ -208,7 +205,7 @@ const handleDownload = async () => {
 
 const handleOpenDownloadPage = async () => {
   if (import.meta.client && window.electronAPI) {
-    const url = props.downloadUrl || 'https://tdoukinitsas.github.io/liveplay/';
+    const url = props.downloadUrl || 'https://github.com/soudblox/liveplay/releases/latest';
     await window.electronAPI.openExternal(url);
     emit('close');
   }

@@ -6,6 +6,7 @@
       'has-item': hasItem,
       'is-playing': isPlaying,
       'is-selected': isSelected,
+      'is-armed': isArmed,
       'show-mode': showMode,
       'warning-yellow': warningState === 'yellow',
       'warning-orange': warningState === 'orange',
@@ -74,10 +75,15 @@
     <div
       v-else
       class="slot-content"
+      :data-slot="displayNumber"
       :draggable="!showMode"
       @dragstart="handleDragStart"
       @dragend="handleDragEnd"
-      @click="showMode ? handleSlotClick() : undefined"
+      @click="handlePadTap()"
+      @pointerdown="onPadPointerDown"
+      @pointermove="onPadPointerMove"
+      @pointerup="onPadPointerUp"
+      @pointercancel="onPadPointerUp"
     >
       <!-- Waveform canvas -->
       <canvas
@@ -88,6 +94,12 @@
 
       <!-- Progress overlay -->
       <div v-if="isPlaying" class="cart-progress" :style="progressStyle"></div>
+
+      <!-- Armed-pad overlay (touch only) -->
+      <div v-if="isArmed" class="pad-armed">
+        <span class="material-symbols-rounded">{{ isPlaying ? 'stop_circle' : 'play_circle' }}</span>
+        <span class="pad-armed__text">{{ t('cart.tapAgain') }}</span>
+      </div>
 
       <!-- Item info section -->
       <div class="slot-header" @click="handleSelect($event)">
@@ -142,6 +154,7 @@
             :icon="'headphones'"
             :highlight-color="isPreviewing ? 'var(--color-accent)' : 'var(--color-success)'"
             :is-active="isPreviewing"
+            class="cart-act--hide-mobile"
             :class="{ 'no-device': !previewReady }"
             context="Cart"
             @click.stop="isPreviewing ? handleStopPreview() : handleStartPreview()"
@@ -150,6 +163,7 @@
           <ActionButton
             :icon="isPlaying ? 'stop' : 'play_arrow'"
             :highlight-color="isPlaying ? 'var(--color-danger)' : 'var(--color-success)'"
+            class="cart-act--play"
             context="Cart"
             @click.stop="isPlaying ? handleStop() : handlePlay()"
             :title="isPlaying ? t('actions.stop') : t('actions.play')"
@@ -160,6 +174,7 @@
             highlight-color="var(--color-warning)"
             active-text-color="black"
             :is-active="isManuallyQueued"
+            class="cart-act--next"
             context="Cart"
             @click.stop="handleSetAsNext"
             :title="t('actions.setAsNext')"
@@ -168,6 +183,7 @@
             v-if="!isTabBound"
             icon="settings"
             highlight-color="var(--color-accent)"
+            class="cart-act--settings"
             context="Cart"
             @click.stop="handleEdit"
             :title="t('actions.edit')"
@@ -175,6 +191,7 @@
           <ActionButton
             icon="delete"
             highlight-color="var(--color-danger)"
+            class="cart-act--delete"
             context="Cart"
             @click.stop="handleDelete"
             :title="t('actions.remove')"
@@ -253,6 +270,7 @@ import { useOutputTarget, METER_COLORS } from '~/composables/useOutputTarget';
 import { calculatePerceivedLoudness, parseWaveformFileData } from '~/utils/audio';
 import { isSecondaryWindow } from '~/composables/useProject';
 import { isTabTarget, tabTarget } from '~/utils/tabs';
+import { useCompactLayout } from '~/composables/useCompactLayout';
 
 const props = defineProps<{
   slot: number;
@@ -277,6 +295,7 @@ const { activeCues, activeGroups, nextItemOverrideUuid, autoNextItemUuid, setNex
 const { t } = useLocalization();
 const { addCartOnlyItem, updateCartOnlyItem, removeCartOnlyItem, getCartOnlyItem } = useCartItems();
 const { uiMode } = useUiMode();
+const { isCoarse } = useCompactLayout();
 
 // Show Mode: hide edit affordances (import/preview/edit/delete + drag) and
 // enlarge the slot for touch. Waveform, colour, flags and warnings unchanged.
@@ -477,10 +496,37 @@ watch(isPlaying, (playing) => {
   }
 });
 
+const padLongPressed = ref(false);
+let padTimer: ReturnType<typeof setTimeout> | null = null;
+let padStartX = 0;
+let padStartY = 0;
+let padMoved = false;
+
+const clearPadTimer = () => {
+  if (padTimer) { clearTimeout(padTimer); padTimer = null; }
+};
+
+const armedSlot = useState<number | null>('lp.cart.armedSlot', () => null);
+const isArmed = computed(() => armedSlot.value === props.slot);
+let disarmTimer: ReturnType<typeof setTimeout> | null = null;
+
+const clearDisarmTimer = () => {
+  if (disarmTimer) { clearTimeout(disarmTimer); disarmTimer = null; }
+};
+
+const disarm = () => {
+  clearDisarmTimer();
+  if (armedSlot.value === props.slot) armedSlot.value = null;
+};
+
+const ARM_TIMEOUT_MS = 4000;
+
 onUnmounted(() => {
   if (progressInterval) {
     clearInterval(progressInterval);
   }
+  clearPadTimer();
+  clearDisarmTimer();
 });
 
 const handleImport = () => {
@@ -568,17 +614,54 @@ const importFromServerPath = async (serverPath: string) => {
 };
 
 
-// Show Mode: the whole slot surface is the trigger — click to play, click
-// again to stop. Selection and drag-reorder are edit-only affordances and
-// stay disabled here.
-const handleSlotClick = () => {
-  if (!props.item) return;
-  isPlaying.value ? handleStop() : handlePlay();
-};
+function handlePadTap() {
+  if (!isCoarse.value && !showMode.value) return;
+  if (padLongPressed.value) { padLongPressed.value = false; return; }
+  if (padMoved) { padMoved = false; return; }
 
-const handleSelect = (event?: MouseEvent) => {
+  if (isCoarse.value) {
+    if (!isArmed.value) {
+      clearDisarmTimer();
+      armedSlot.value = props.slot;
+      disarmTimer = setTimeout(disarm, ARM_TIMEOUT_MS);
+      return;
+    }
+    disarm();
+  }
+
+  if (isPlaying.value) handleStop(); else handlePlay();
+}
+
+function onPadPointerDown(e: PointerEvent) {
+  if (!isCoarse.value) return;
+  padStartX = e.clientX;
+  padStartY = e.clientY;
+  padLongPressed.value = false;
+  padMoved = false;
+  padTimer = setTimeout(() => {
+    padTimer = null;
+    padLongPressed.value = true;
+    disarm();
+    if (isSelected.value) handleImport();
+    else handleSelect(undefined, true);
+  }, 500);
+}
+
+function onPadPointerMove(e: PointerEvent) {
+  if (!isCoarse.value) return;
+  if (Math.abs(e.clientX - padStartX) > 10 || Math.abs(e.clientY - padStartY) > 10) padMoved = true;
+  if (!padTimer) return;
+  if (Math.abs(e.clientX - padStartX) > 6 || Math.abs(e.clientY - padStartY) > 6) clearPadTimer();
+}
+
+function onPadPointerUp() {
+  clearPadTimer();
+}
+
+const handleSelect = (event?: MouseEvent, fromLongPress = false) => {
   if (!props.item || isTabBound.value) return;
   if (showMode.value) return;
+  if (isCoarse.value && !fromLongPress) return;
   // Stamp the selection as cart-owned so a global keyboard DEL clears cart
   // slots (rather than deleting the underlying playlist items).
   selectionContext.value = 'cart';
@@ -1592,6 +1675,137 @@ const handleDrop = async (e: DragEvent) => {
     &:active {
       cursor: pointer;
     }
+  }
+}
+
+.pad-armed {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  pointer-events: none;
+  background: color-mix(in srgb, var(--color-accent) 78%, transparent);
+  color: #fff;
+  text-align: center;
+  padding: 4px;
+  animation: pad-armed-pulse 1s ease-in-out infinite;
+}
+.pad-armed .material-symbols-rounded { font-size: 34px; }
+.pad-armed__text {
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.15;
+  text-wrap: balance;
+}
+@keyframes pad-armed-pulse {
+  0%, 100% { opacity: 1; }
+  50%      { opacity: 0.72; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pad-armed { animation: none; }
+}
+.cart-slot.is-armed {
+  outline: 3px solid var(--color-accent);
+  outline-offset: -3px;
+}
+
+@media (max-width: 767px), (max-width: 1024px) and (any-pointer: coarse), (max-height: 559px) and (any-pointer: coarse) {
+  .slot-content {
+    padding-bottom: var(--spacing-sm);
+    cursor: pointer;
+  }
+  .slot-footer {
+    position: static;
+    inset: auto;
+    margin-top: auto;
+  }
+  .slot-waveform-area {
+    display: none;
+  }
+  .slot-header {
+    flex-wrap: wrap;
+  }
+  .slot-header .slot-number,
+  .slot-header .key-label,
+  .empty-slot .key-label {
+    display: none;
+  }
+  .slot-header .slot-name {
+    flex: 1 1 100%;
+    font-size: 15px;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+  }
+  .slot-header .status-pill {
+    order: 2;
+  }
+  .slot-content::before {
+    content: attr(data-slot);
+    position: absolute;
+    top: 2px;
+    inset-inline-end: 6px;
+    font-size: 11px;
+    font-family: var(--font-mono);
+    opacity: 0.55;
+    z-index: 2;
+    pointer-events: none;
+  }
+  .empty-slot {
+    gap: 2px;
+    overflow: hidden;
+    padding-block: 4px;
+  }
+  .empty-slot .slot-number {
+    font-size: 22px;
+    line-height: 1.1;
+  }
+  .empty-slot .slot-hint {
+    font-size: 11px;
+    line-height: 1.25;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow: hidden;
+    padding-left: 0;
+  }
+  .cart-act--hide-mobile,
+  .cart-act--play,
+  .cart-act--delete {
+    display: none;
+  }
+  .slot-actions {
+    display: grid;
+    grid-template-columns: 1fr var(--lp-tap);
+    gap: var(--lp-gap-tap);
+    flex: 0 0 auto;
+    width: 100%;
+  }
+  .slot-actions .cart-act--next {
+    width: auto;
+    height: var(--lp-tap);
+    min-width: 0;
+  }
+  .slot-actions .cart-act--settings {
+    width: var(--lp-tap);
+    height: var(--lp-tap);
+  }
+  .slot-actions :deep(.material-symbols-rounded) {
+    font-size: 22px;
+  }
+  .slot-info,
+  .behavior-indicators {
+    display: none;
+  }
+}
+
+@media (any-pointer: coarse) {
+  .cart-slot:active {
+    background-color: var(--color-surface-hover);
   }
 }
 </style>

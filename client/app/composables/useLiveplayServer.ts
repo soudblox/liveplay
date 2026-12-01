@@ -71,12 +71,24 @@ export function useLiveplayServer() {
   return _instance;
 }
 
+function computeDefaultServerUrl(): string {
+  const FALLBACK = 'http://127.0.0.1:4480';
+  if (typeof window === 'undefined') return FALLBACK;
+  const stored = window.localStorage?.getItem('liveplay.serverUrl');
+  if (stored) return stored;
+  const loc   = window.location;
+  const proto = loc?.protocol ?? '';
+  const host  = (loc?.hostname ?? '').toLowerCase();
+  const isHttp     = proto === 'http:' || proto === 'https:';
+  const isLoopback = host === 'localhost' || host === '127.0.0.1' ||
+                     host === '::1' || host === '[::1]';
+  if (isHttp && host && !isLoopback) return loc.origin;
+  return FALLBACK;
+}
+
 function createClient() {
   // ---- Server URL config (persisted via localStorage) ---------------
-  const defaultUrl = (typeof window !== 'undefined' &&
-                      window.localStorage?.getItem('liveplay.serverUrl')) ||
-                     'http://127.0.0.1:4480';
-  const serverUrl = ref<string>(defaultUrl);
+  const serverUrl = ref<string>(computeDefaultServerUrl());
 
   const httpBase = computed(() => serverUrl.value.replace(/\/+$/, ''));
   // The socket carries the token in the query string because a browser cannot
@@ -162,8 +174,16 @@ function createClient() {
     // same posture, since accounts can have been added or removed since.
     authChecked.value = false;
     // URL change → treat as a brand-new session. Force re-fetch on next
-    // onopen by clearing the first-connect guard.
+    // onopen by clearing the first-connect guard, and reset disconnect backoff
+    // so a stale "connection lost" modal from a previous target doesn't linger.
     hasEverConnected = false;
+    if (retarget) {
+      if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
+      clearConnectionLostTimer();
+      reconnectDelay = 1500;
+      failedReconnectAttempts.value = 0;
+      connectionLost.value = false;
+    }
     disconnect();
     void checkAuth().then(() => { if (!needsLogin.value) connect(); });
   }

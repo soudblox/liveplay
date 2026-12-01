@@ -2,11 +2,15 @@
 
 ![LivePlay main window with the playlist, cart player and mixer side by side while cues play](client/public/screenshots/liveplay_screenshot.jpg)
 
-**LivePlay is a free, open-source audio playback app for live shows.** Build cue lists, trigger sound effects, mix and route audio, and operate a show from the audio computer or another computer on the local network.
+**LivePlay is a free, open-source audio playback app for live shows.** Build cue lists, trigger sound effects, mix and route audio, and operate a show from the audio computer or another device on your local network or over a Cloudflare Tunnel.
 
-**[Download releases](https://github.com/tdoukinitsas/liveplay/releases)** · **[Website](https://tdoukinitsas.github.io/liveplay/)** · **[Report a problem](https://github.com/tdoukinitsas/liveplay/issues)**
+> This fork ([soudblox/liveplay](https://github.com/soudblox/liveplay)) builds on upstream [tdoukinitsas/liveplay](https://github.com/tdoukinitsas/liveplay) v2.6.0 with **Web & Mobile UI (PWA) support**, **LAN QR sharing**, and **Cloudflare Tunnel** integration.
+
+**[Download releases](https://github.com/soudblox/liveplay/releases)** · **[Report a problem](https://github.com/soudblox/liveplay/issues)** · **[Upstream website](https://tdoukinitsas.github.io/liveplay/)**
 
 ## Features
+
+- **Web & Mobile UI (PWA) + Cloudflare Tunnels (fork addition):** share the controller UI over LAN with QR codes, installable mobile/tablet PWA support, optional Basic Auth protection, and quick or named Cloudflare Tunnels.
 
 - **Playlist and carts:** nested cue groups, playlist tabs, cart pages of 4 to 64 carts, one-touch buttons, trim points, fades, loops, crossfades and next-cue actions.
 - **Show Mode:** a simplified playback view; detachable cart and mixer windows, and any playlist tab or cart page in a window of its own.
@@ -20,7 +24,7 @@
 
 ## Install
 
-Download the installer matching your platform from [Releases](https://github.com/tdoukinitsas/liveplay/releases).
+Download the installer matching your platform from [Releases](https://github.com/soudblox/liveplay/releases).
 
 | Platform | Package |
 |---|---|
@@ -99,7 +103,7 @@ These interfaces carry control and state, not streamed audio. The server uses pl
 | Project opens with missing media | Restore the media folder or use the repair workflow to locate files on the server. |
 | Clicks or dropouts | Check the selected device and server logs. Adjust render/ring buffer settings in Server settings and restart. |
 
-When [reporting a problem](https://github.com/tdoukinitsas/liveplay/issues), include the LivePlay version, operating system, audio interface, whether the server is local or remote, reproduction steps and relevant logs. Remove passwords and tokens from logs.
+When [reporting a problem](https://github.com/soudblox/liveplay/issues), include the LivePlay version, operating system, audio interface, whether the server is local or remote, reproduction steps and relevant logs. Remove passwords and tokens from logs.
 
 ## Developers
 

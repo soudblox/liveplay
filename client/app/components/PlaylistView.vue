@@ -10,7 +10,7 @@
              carry the names once a narrow pane has dropped the labels. -->
         <div v-if="!showMode" class="playlist-actions">
           <Btn icon="audio_file" :text="t('playlist.importAudio')" :title="t('playlist.importAudio')" :disabled="!currentProject" @click="handleImport" />
-          <Btn icon="youtube_activity" :text="t('youtube.importFromYouTube')" :title="t('youtube.importFromYouTube')" bg-style="youtube" :disabled="!currentProject" @click="showYouTubeModal = true" />
+          <Btn v-if="hasElectron" icon="youtube_activity" :text="t('youtube.importFromYouTube')" :title="t('youtube.importFromYouTube')" bg-style="youtube" :disabled="!currentProject" @click="showYouTubeModal = true" />
           <Btn icon="folder" :text="t('playlist.addGroup')" :title="t('playlist.addGroup')" :disabled="!currentProject" @click="handleAddGroup" />
         </div>
         <PaneControls v-if="!isDetachedWindow" pane="playlist" :divided="!showMode" />
@@ -34,7 +34,7 @@
 
     <div
       ref="scrollContainer"
-      class="playlist-content"
+      class="playlist-content lp-scroll-fade"
       @drop="handleDrop"
       @dragover.prevent
       @pointerenter="pointerOverPlaylist = true"
@@ -109,6 +109,7 @@ const { revealSelection, commitReveal, clearReveals } = usePlaylistReveal();
 // the item object being rebuilt by a server-pushed document.
 const selectedItemUuid = useState<string | null>('selectedItemUuid', () => null);
 const showMode = computed(() => uiMode.value === 'playback');
+const hasElectron = import.meta.client && !!(window as any).electronAPI;
 const scrollContainer = ref<HTMLElement | null>(null);
 const PLAYLIST_ZOOM_KEY = 'liveplay.playlistZoom';
 const DEFAULT_PLAYLIST_ZOOM = 1;
@@ -897,6 +898,47 @@ const handleDrop = async (e: DragEvent) => {
   align-items: center;
   gap: var(--spacing-sm);
   min-width: 0;
+}
+
+@media (max-width: 767px), (max-width: 1024px) and (any-pointer: coarse), (max-height: 559px) and (any-pointer: coarse) {
+  .playlist-header {
+    min-height: var(--lp-panel-header-h);
+    padding: 0 var(--spacing-sm);
+    flex-wrap: nowrap;
+    gap: var(--spacing-sm);
+  }
+  .playlist-title h2,
+  .playlist-header-right :deep(.pane-controls) {
+    display: none;
+  }
+  .playlist-header-right {
+    flex: 0 0 auto;
+    margin-inline-start: auto;
+  }
+  .playlist-actions {
+    gap: var(--spacing-sm);
+  }
+  .playlist-actions :deep(.btn) {
+    width: var(--lp-tap);
+    height: var(--lp-tap);
+    min-height: var(--lp-tap);
+    padding: 0;
+    justify-content: center;
+  }
+  .playlist-actions :deep(.btn > span:not(.material-symbols-rounded)) {
+    display: none;
+  }
+  .playlist-actions :deep(.btn .material-symbols-rounded) {
+    font-size: var(--lp-tap-icon);
+  }
+  .playlist-content {
+    padding: 6px 8px;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+  .item-list {
+    gap: 6px;
+  }
 }
 
 </style>
