@@ -158,12 +158,26 @@ jobs:
       - name: Build C++ server
         shell: bash
         run: |
-          cmake -S server -B server/build \
-            -G Ninja \
-            -DCMAKE_BUILD_TYPE=Release \
-            -DCMAKE_TOOLCHAIN_FILE="$VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake" \
-            -DVCPKG_TARGET_TRIPLET=${{ matrix.triplet }} \
-            ${{ matrix.cmake_args }}
+          # Retry CMake configure so transient vcpkg tarball download resets
+          # (e.g. curl error 56 from GitHub archives) can resume without failing
+          # the entire multi-platform release.
+          for attempt in 1 2 3; do
+            echo "cmake configure + vcpkg install attempt $attempt"
+            if cmake -S server -B server/build \
+              -G Ninja \
+              -DCMAKE_BUILD_TYPE=Release \
+              -DCMAKE_TOOLCHAIN_FILE="$VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake" \
+              -DVCPKG_TARGET_TRIPLET=${{ matrix.triplet }} \
+              ${{ matrix.cmake_args }}; then
+              break
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              echo "cmake configure failed after 3 attempts" >&2
+              exit 1
+            fi
+            echo "Attempt $attempt failed; retrying in $((attempt * 15))s..."
+            sleep $((attempt * 15))
+          done
           cmake --build server/build --config Release -j
 
       - name: Stage server binary for electron-builder (Windows)
